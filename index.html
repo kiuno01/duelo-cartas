@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Duelo de cartas — prototipo</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--pink:#ff8fc8;--gold:#f3d9a4;--txt:#f6e9f0;--cw:130px;--ch:180px}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;background:radial-gradient(ellipse at 50% 30%,#3a2440,#140c17 75%);color:var(--txt);font-family:system-ui,"Segoe UI",sans-serif;overflow:hidden;user-select:none}
+.disp{font-family:Oswald,Impact,sans-serif;letter-spacing:.04em}
+.table{position:absolute;inset:30px 20px 150px;border-radius:50%/42%;background:radial-gradient(ellipse,#5a3560 0%,#432649 60%,#2f1a34 100%);border:12px solid #5c3a44;box-shadow:0 0 0 3px #a07a70 inset,0 25px 50px #000a}
+.table::after{content:"";position:absolute;inset:50px 140px;border:2px solid #ffffff14;border-radius:50%}
+
+/* cabecera */
+.top{position:fixed;left:14%;top:14px;display:flex;gap:8px;align-items:center;z-index:5}
+.top h1{margin:0 12px 0 0;font-size:26px;color:var(--gold)}
+#turn{color:#d9b6c8;font-size:14px;border-left:1px solid #fff3;padding-left:10px;margin-right:10px}
+.btn{background:#2a1a2e;border:1px solid #6b4b5e;color:var(--txt);padding:7px 12px;cursor:pointer;font-size:13px}
+.btn:hover{background:#3a2440}
+
+/* paneles de jugador */
+.hero{position:fixed;display:flex;gap:10px;align-items:center;background:linear-gradient(90deg,#2a1a2e,#1d1220);border:1px solid #8a6070;padding:8px 12px;z-index:5}
+.hero .pic{width:84px;height:84px;display:grid;place-items:center;font:700 40px Oswald,Impact;border:2px solid #c58aa0}
+.hero .hp{font:700 24px Oswald,Impact;text-align:right}
+.hero .hearts{display:grid;grid-template-columns:repeat(8,16px);font-size:13px;color:#ffffff30}
+.hero .hearts .on{color:var(--pink);font-style:normal}
+.hero i{font-style:normal}
+.hero small{color:#c9a9b8;font-size:11px}
+#ehero{top:12px;right:14%}
+#ehero .pic{background:linear-gradient(160deg,#3b2a55,#111)}
+#phero{left:14%;bottom:200px}
+#phero .pic{background:linear-gradient(160deg,#e0455a,#7a1830)}
+
+/* tablero */
+.board{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);display:grid;grid-template-columns:repeat(3,calc(var(--cw) + 10px));column-gap:150px;row-gap:12px;z-index:2}
+.lane{text-align:center;font-size:13px;color:#e8cfd9}
+.lane::before,.lane::after{content:" —— ";color:#ffffff40}
+.slot{position:relative;width:calc(var(--cw) + 10px);height:calc(var(--ch) + 10px);display:grid;place-items:center}
+.slot .empty{width:var(--cw);height:var(--ch);background:#2a17304d;border:1px solid #ffffff1f;display:grid;place-items:center;font-size:40px;color:#ffffff22;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+.slot.target{cursor:pointer}
+.slot.target .empty{border-color:var(--pink);background:#ff8fc822;box-shadow:inset 0 0 25px #ff8fc855;animation:pulse 1s infinite alternate}
+@keyframes pulse{to{background:#ff8fc844}}
+
+/* carta */
+.card{position:relative;width:var(--cw);height:var(--ch);padding:3px;background:linear-gradient(160deg,#ffc2dd,#9a5c8a 50%,#e6a6c4);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);transition:transform .2s,filter .2s}
+.face{position:relative;height:100%;background:#24132a;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);overflow:hidden}
+.art{position:absolute;inset:0 0 34px;display:grid;place-items:center;font-size:64px;text-shadow:0 4px 12px #0008}
+.art::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 55%,#24132a)}
+.stat{position:absolute;top:0;padding:2px 7px;font:700 19px Oswald,Impact;background:#1a0e1dd9;z-index:2}
+.stat.hp{left:0;border-right:2px solid #ffc2dd;border-bottom:2px solid #ffc2dd}
+.stat.atk{right:0;border-left:2px solid #ffc2dd;border-bottom:2px solid #ffc2dd;color:#ffb3d6}
+.name{position:absolute;left:0;right:0;bottom:30px;text-align:center;font:italic 700 17px Oswald,Impact;text-transform:uppercase;line-height:1;padding:0 4px;text-shadow:0 2px 0 #000,0 0 6px #000;z-index:2}
+.abs{position:absolute;left:0;right:0;bottom:3px;display:flex;justify-content:center;gap:5px;z-index:2}
+.ab{width:24px;height:24px;display:grid;place-items:center;font-size:13px;border:1.5px solid #6fb6ff;border-radius:5px;background:#10233acc;cursor:help}
+.ab:hover{background:#1e4a7a;transform:scale(1.15)}
+.card.sick{filter:saturate(.55) brightness(.85)}
+.lunge-up{transform:translateY(-46px) scale(1.06)}
+.lunge-down{transform:translateY(46px) scale(1.06)}
+.tag{position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);background:#0f2b36;border:1px solid #5fd3e6;color:#bff4ff;font-size:11px;font-weight:700;padding:2px 8px;white-space:nowrap;z-index:3;cursor:help}
+.tag.zz{background:#2b2236;border-color:#a08ab8;color:#ddd}
+.psn{position:absolute;top:34px;right:-4px;background:#1c3a12;border:1px solid #7fe36a;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-size:13px;z-index:3;cursor:help}
+
+/* mano */
+#hand{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);display:flex;z-index:6}
+.hcard{margin:0 -8px;transform:rotate(var(--r));transform-origin:50% 120%;transition:transform .15s;cursor:pointer}
+.hcard:hover{transform:rotate(0) translateY(-28px) scale(1.08);z-index:2}
+.hcard.sel{transform:rotate(0) translateY(-40px) scale(1.1);z-index:2;filter:drop-shadow(0 0 10px var(--pink))}
+#pdeck{position:fixed;left:calc(50% + 360px);bottom:30px;font-size:12px;color:#c9a9b8}
+
+/* botón atacar */
+#atk{position:fixed;right:12%;bottom:150px;padding:10px 34px;font:italic 700 26px Oswald,Impact;color:#fff;background:linear-gradient(90deg,#9a2f5c,#d8467a);border:2px solid #ffc2dd;transform:skewX(-14deg);cursor:pointer;z-index:6}
+#atk:disabled{filter:grayscale(.8) brightness(.6);cursor:default}
+#hint{position:fixed;right:12%;bottom:118px;font-size:12px;color:#c9a9b8;text-align:right;width:260px}
+
+/* log */
+#log{position:fixed;left:14px;top:110px;width:230px;font-size:12px;line-height:1.5;color:#d8c2cc;z-index:4}
+#log div{opacity:.9}#log div:not(:first-child){opacity:.55}
+
+/* tooltip, flotantes, banner */
+#tip{position:fixed;display:none;max-width:240px;background:#140b17f2;border:1px solid #6fb6ff;padding:8px 10px;font-size:13px;line-height:1.35;z-index:50;pointer-events:none}
+#tip b{color:#9fd0ff}
+.float{position:fixed;font:700 30px Oswald,Impact;color:#ff5d7a;text-shadow:0 2px 0 #000;pointer-events:none;z-index:40;animation:up .9s forwards}
+.float.heal{color:#7fe36a}
+@keyframes up{to{transform:translateY(-50px);opacity:0}}
+#banner{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);font:italic 700 56px Oswald,Impact;color:#fff;text-shadow:0 0 20px #ff8fc8;pointer-events:none;opacity:0;z-index:30}
+#banner.show{animation:ban 1.1s}
+@keyframes ban{15%,70%{opacity:1}100%{opacity:0}}
+
+/* moneda / fin */
+.ov{position:fixed;inset:0;background:#0b060dcc;display:none;place-items:center;z-index:60;text-align:center}
+.ov h2{font:700 40px Oswald,Impact;margin:20px 0 10px}
+.coinwrap{perspective:600px;display:inline-block}
+.coin{width:150px;height:150px;position:relative;transform-style:preserve-3d}
+.coin div{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;font:700 30px Oswald,Impact;backface-visibility:hidden;border:6px solid #b8893c;box-shadow:inset 0 0 20px #0006}
+.coin .f{background:radial-gradient(#ffe7a8,#d9a84c);color:#5a3a10}
+.coin .b{background:radial-gradient(#e0c3ff,#7c4bb0);color:#2a1040;transform:rotateY(180deg)}
+.spin-p{animation:spinP 1.8s cubic-bezier(.2,.7,.3,1) forwards}
+.spin-e{animation:spinE 1.8s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes spinP{to{transform:rotateY(1800deg)}}
+@keyframes spinE{to{transform:rotateY(1980deg)}}
+</style>
+</head>
+<body>
+<div class="table"></div>
+
+<div class="top">
+  <h1 class="disp">ARENA</h1><span id="turn" class="disp"></span>
+  <button class="btn" onclick="nuevo()">Nuevo duelo</button>
+</div>
+
+<div class="hero" id="ehero">
+  <div><small class="disp">RIVAL · LURIA</small><div class="hp" id="ehp"></div><div class="hearts" id="ehearts"></div><small id="ehand"></small></div>
+  <div class="pic">L</div>
+</div>
+<div class="hero" id="phero">
+  <div class="pic">TÚ</div>
+  <div><small class="disp">TÚ</small><div class="hp" id="php"></div><div class="hearts" id="phearts"></div></div>
+</div>
+
+<div class="board">
+  <div class="slot" id="e0"></div><div class="slot" id="e1"></div><div class="slot" id="e2"></div>
+  <div class="lane disp">IZQUIERDA</div><div class="lane disp">CENTRO</div><div class="lane disp">DERECHA</div>
+  <div class="slot" id="p0"></div><div class="slot" id="p1"></div><div class="slot" id="p2"></div>
+</div>
+
+<div id="hand"></div><div id="pdeck"></div>
+<button id="atk">ATACAR</button><div id="hint"></div>
+<div id="log"></div>
+<div id="tip"></div><div id="banner"></div>
+
+<div class="ov" id="coin"><div>
+  <div class="coinwrap"><div class="coin" id="coinface"><div class="f">TÚ</div><div class="b">LURIA</div></div></div>
+  <h2 id="coinmsg"></h2>
+</div></div>
+<div class="ov" id="end"><div><h2 id="endmsg"></h2><button class="btn" onclick="nuevo()">Nuevo duelo</button></div></div>
+
+<script>
+// Habilidades: ícono, nombre y lo que dice el tooltip.
+const AB={
+  escudo:  {i:'🛡',n:'Escudo',  d:'Recibe 1 de daño menos de cada golpe.'},
+  guardia: {i:'⬡', n:'Guardia', d:'En defensa: no ataca, pero recibe 2 de daño menos.'},
+  veneno:  {i:'☠', n:'Veneno',  d:'La carta que golpea queda envenenada: pierde 1 de vida al inicio de cada turno de su dueño.'},
+  vampiro: {i:'🩸',n:'Vampiro', d:'Se cura tanta vida como daño hace (sin pasar su máximo).'},
+  espinas: {i:'🌵',n:'Espinas', d:'Quien la ataque recibe 1 de daño.'},
+  prisa:   {i:'⚡',n:'Prisa',   d:'Puede atacar el turno en que entra.'},
+  perforar:{i:'🎯',n:'Perforar',d:'El daño que sobra al destruir una carta pasa a la vida del rival.'},
+  furia:   {i:'🔥',n:'Furia',   d:'+1 de ataque después de cada ataque.'},
+};
+const POOL=[
+  {n:'Vesper',   hp:4,atk:3,ab:['vampiro'],         g:'🦇',c:['#5b2a86','#e26bb0']},
+  {n:'Nyx',      hp:3,atk:4,ab:['prisa'],           g:'🌙',c:['#1d2b64','#8a5cf6']},
+  {n:'Coral',    hp:5,atk:2,ab:['espinas','escudo'],g:'🐚',c:['#ff7e5f','#feb47b']},
+  {n:'Sable',    hp:6,atk:1,ab:['guardia'],         g:'🗡',c:['#232526','#6b6f7a']},
+  {n:'Ivy Thorn',hp:4,atk:2,ab:['veneno','espinas'],g:'🌿',c:['#134e5e','#71b280']},
+  {n:'Rubí',     hp:3,atk:3,ab:['furia'],           g:'💎',c:['#8e0e00','#e0455a']},
+  {n:'Lilith',   hp:5,atk:3,ab:['perforar'],        g:'😈',c:['#3a0a2a','#c0306a']},
+  {n:'Aurora',   hp:5,atk:2,ab:['escudo'],          g:'✨',c:['#2b5876','#c2e9fb']},
+  {n:'Kestrel',  hp:2,atk:4,ab:['prisa','perforar'],g:'🦅',c:['#614385','#516395']},
+  {n:'Mora',     hp:4,atk:2,ab:['veneno'],          g:'🍇',c:['#41295a','#2f0743']},
+  {n:'Selene',   hp:6,atk:2,ab:['guardia','espinas'],g:'🌕',c:['#355c7d','#c06c84']},
+  {n:'Brasa',    hp:3,atk:2,ab:['furia','vampiro'], g:'🔥',c:['#cb2d3e','#ef473a']},
+];
+const HP=16, HAND_MAX=7, START_HAND=4;
+
+const $=s=>document.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let S, uid=0;
+
+const make=p=>({...p,uid:++uid,max:p.hp,sick:true,poison:false});
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+const newSide=()=>({hp:HP,max:HP,deck:shuffle([...POOL,...POOL].map(make)),hand:[],field:[null,null,null]});
+const foeOf=w=>w==='p'?'e':'p';
+const nameOf=w=>w==='p'?'Tú':'Luria';
+const has=(c,a)=>c.ab.includes(a);
+
+function log(t){const l=$('#log');l.insertAdjacentHTML('afterbegin',`<div>${t}</div>`);while(l.children.length>9)l.lastChild.remove()}
+function banner(t){const b=$('#banner');b.textContent=t;b.classList.remove('show');void b.offsetWidth;b.classList.add('show')}
+
+function cardHTML(c,where){
+  const abs=c.ab.map(a=>`<span class="ab" data-tip="<b>${AB[a].i} ${AB[a].n}</b><br>${AB[a].d}">${AB[a].i}</span>`).join('');
+  return `<div class="card ${where==='field'&&c.sick?'sick':''}" data-uid="${c.uid}"><div class="face">
+    <div class="art" style="background:linear-gradient(160deg,${c.c[0]},${c.c[1]})"><span>${c.g}</span></div>
+    <div class="stat hp" data-tip="<b>Vida</b> ${c.hp}/${c.max}">♥ ${c.hp}</div>
+    <div class="stat atk" data-tip="<b>Ataque</b><br>Daño que hace al golpear.">⚔ ${c.atk}</div>
+    <div class="name">${c.n}</div><div class="abs">${abs}</div></div></div>`;
+}
+function tags(c){
+  let t='';
+  if(has(c,'guardia'))t+=`<div class="tag" data-tip="${AB.guardia.d}">⬡ En defensa</div>`;
+  else if(c.sick)t+=`<div class="tag zz" data-tip="Recién jugada: ataca desde el próximo turno.">💤 Preparando</div>`;
+  if(c.poison)t+=`<div class="psn" data-tip="<b>Envenenada</b><br>Pierde 1 de vida al inicio del turno de su dueño.">☠</div>`;
+  return t;
+}
+
+const canPlay=()=>S.turn==='p'&&!S.busy&&!S.played;
+const attackers=w=>S.turnNo>1?S[w].field.filter(c=>c&&!c.sick&&!has(c,'guardia')):[];
+
+function render(){
+  for(const w of ['e','p']){
+    const s=S[w];
+    s.field.forEach((c,i)=>{
+      const el=$('#'+w+i);
+      el.innerHTML=c?cardHTML(c,'field')+tags(c):'<div class="empty">✦</div>';
+      el.classList.toggle('target',w==='p'&&!c&&S.sel!=null&&canPlay());
+    });
+    $('#'+w+'hp').textContent=`${Math.max(0,s.hp)}/${s.max}`;
+    $('#'+w+'hearts').innerHTML=Array.from({length:s.max},(_,k)=>`<i class="${k<s.hp?'on':''}">♥</i>`).join('');
+  }
+  const n=S.p.hand.length;
+  $('#hand').innerHTML=S.p.hand.map((c,i)=>`<div class="hcard ${S.sel===i?'sel':''}" data-i="${i}" style="--r:${(i-(n-1)/2)*5}deg">${cardHTML(c,'hand')}</div>`).join('');
+  $('#ehand').textContent=`Mano ${S.e.hand.length} · Mazo ${S.e.deck.length}`;
+  $('#pdeck').textContent=`Mazo ${S.p.deck.length}`;
+  $('#turn').textContent=S.turn==='p'?'TU TURNO':S.turn==='e'?'TURNO RIVAL':'';
+  const b=$('#atk'), mine=S.turn==='p'&&!S.busy;
+  b.disabled=!mine;
+  b.textContent=mine&&!attackers('p').length?'TERMINAR':'ATACAR';
+  $('#hint').textContent=!mine?'':
+    S.turnNo===1?'Primer turno: nadie ataca. Juega una carta.':
+    S.played?'Ya jugaste tu carta este turno.':'Elige una carta de la mano y un hueco tuyo (1 por turno).';
+}
+
+function cardEl(c){return document.querySelector(`.card[data-uid="${c.uid}"]`)}
+function floatAt(el,txt,heal){
+  if(!el)return;const r=el.getBoundingClientRect();
+  const f=document.createElement('div');f.className='float'+(heal?' heal':'');f.textContent=txt;
+  f.style.left=r.left+r.width/2-15+'px';f.style.top=r.top+r.height/3+'px';
+  document.body.appendChild(f);setTimeout(()=>f.remove(),900);
+}
+const heroEl=w=>$('#'+w+'hero');
+
+function play(w,hi,lane){
+  const s=S[w],c=s.hand.splice(hi,1)[0];
+  c.sick=!has(c,'prisa');s.field[lane]=c;
+  if(w==='p')S.played=true;
+  log(`${nameOf(w)} juega <b>${c.n}</b> (${['izq','centro','der'][lane]}).`);
+}
+
+function cleanup(){
+  for(const w of ['p','e'])S[w].field.forEach((c,i)=>{if(c&&c.hp<=0){S[w].field[i]=null;log(`<b>${c.n}</b> cae.`)}});
+}
+function checkEnd(){
+  if(S.p.hp>0&&S.e.hp>0)return false;
+  S.busy=true;render();
+  $('#endmsg').textContent=S.e.hp<=0?'¡Ganaste el duelo!':'Perdiste el duelo';
+  $('#end').style.display='grid';return true;
+}
+
+async function startTurn(w){
+  const g=S;
+  S.turn=w;S.turnNo++;S.played=false;S.sel=null;
+  const s=S[w];
+  for(const c of s.field)if(c&&c.poison){c.hp--;render();floatAt(cardEl(c),'-1 ☠');await sleep(400);if(S!==g)return}
+  cleanup();if(checkEnd())return;
+  s.field.forEach(c=>c&&(c.sick=false));
+  if(s.deck.length&&s.hand.length<HAND_MAX)s.hand.push(s.deck.pop());
+  S.busy=false;
+  banner(w==='p'?'TU TURNO':'TURNO DE LURIA');
+  render();
+  if(w==='e')aiTurn();
+}
+
+async function attackPhase(w){
+  const g=S, me=S[w], fw=foeOf(w), foe=S[fw];
+  S.busy=true;S.sel=null;render();
+  for(let i=0;i<3;i++){
+    const a=me.field[i];
+    if(!a||!attackers(w).includes(a))continue;
+    cardEl(a)?.classList.add(w==='p'?'lunge-up':'lunge-down');
+    await sleep(220);if(S!==g)return;
+    const t=foe.field[i];
+    if(t){
+      const dmg=Math.max(0,a.atk-(has(t,'escudo')?1:0)-(has(t,'guardia')?2:0));
+      const before=t.hp;t.hp-=dmg;
+      const over=has(a,'perforar')?Math.max(0,dmg-before):0;foe.hp-=over;
+      if(has(a,'veneno')&&dmg>0)t.poison=true;
+      const heal=has(a,'vampiro')?Math.min(a.max-a.hp,dmg):0;a.hp+=heal;
+      const thorns=has(t,'espinas');if(thorns)a.hp-=1;
+      log(`<b>${a.n}</b> golpea a <b>${t.n}</b>: ${dmg}${over?` (+${over} perfora)`:''}.`);
+      render();
+      floatAt(cardEl(t),'-'+dmg);
+      if(over)floatAt(heroEl(fw),'-'+over);
+      if(heal)floatAt(cardEl(a),'+'+heal,true);
+      if(thorns)setTimeout(()=>floatAt(cardEl(a),'-1 🌵'),250);
+    }else{
+      foe.hp-=a.atk;
+      const heal=has(a,'vampiro')?Math.min(a.max-a.hp,a.atk):0;a.hp+=heal;
+      log(`<b>${a.n}</b> golpea directo a ${nameOf(fw)}: ${a.atk}.`);
+      render();floatAt(heroEl(fw),'-'+a.atk);
+      if(heal)floatAt(cardEl(a),'+'+heal,true);
+    }
+    if(has(a,'furia'))a.atk++;
+    await sleep(550);if(S!==g)return;
+    cleanup();render();if(checkEnd())return;
+  }
+  S.busy=false;
+  startTurn(fw);
+}
+
+// IA mínima: juega la carta más fuerte, de preferencia frente a una carta tuya; luego ataca.
+async function aiTurn(){
+  const g=S;S.busy=true;render();
+  await sleep(800);if(S!==g)return;
+  const e=S.e,empty=[0,1,2].filter(i=>!e.field[i]);
+  if(e.hand.length&&empty.length){
+    const hi=e.hand.reduce((b,c,i)=>c.atk+c.hp>e.hand[b].atk+e.hand[b].hp?i:b,0);
+    const lane=empty.find(i=>S.p.field[i])??empty[Math.random()*empty.length|0];
+    play('e',hi,lane);render();
+    await sleep(700);if(S!==g)return;
+  }
+  attackPhase('e');
+}
+
+async function coinFlip(){
+  const g=S, first=Math.random()<.5?'p':'e';
+  const c=$('#coinface');c.className='coin';void c.offsetWidth;c.className='coin spin-'+first;
+  $('#coinmsg').textContent='Lanzando moneda…';$('#coin').style.display='grid';
+  await sleep(1900);if(S!==g)return;
+  $('#coinmsg').textContent=first==='p'?'¡Empiezas tú!':'Empieza Luria';
+  await sleep(1300);if(S!==g)return;
+  $('#coin').style.display='none';
+  log(`Moneda: empieza ${nameOf(first)}.`);
+  startTurn(first);
+}
+
+function nuevo(){
+  S={p:newSide(),e:newSide(),turn:null,turnNo:0,busy:true,sel:null,played:false};
+  for(let k=0;k<START_HAND;k++){S.p.hand.push(S.p.deck.pop());S.e.hand.push(S.e.deck.pop())}
+  $('#end').style.display='none';$('#log').innerHTML='';
+  render();coinFlip();
+}
+
+// entrada
+$('#hand').onclick=e=>{const h=e.target.closest('.hcard');if(!h||!canPlay())return;const i=+h.dataset.i;S.sel=S.sel===i?null:i;render()};
+[0,1,2].forEach(i=>$('#p'+i).onclick=()=>{if(S.sel==null||!canPlay()||S.p.field[i])return;play('p',S.sel,i);S.sel=null;render()});
+$('#atk').onclick=()=>{if(S.turn==='p'&&!S.busy)attackPhase('p')};
+
+// tooltip
+const tip=$('#tip');
+document.addEventListener('mouseover',e=>{const t=e.target.closest('[data-tip]');if(t){tip.innerHTML=t.dataset.tip;tip.style.display='block'}else tip.style.display='none'});
+document.addEventListener('mousemove',e=>{
+  tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+'px';
+  tip.style.top=Math.min(e.clientY+14,innerHeight-tip.offsetHeight-8)+'px';
+});
+
+nuevo();
+</script>
+</body>
+</html>

@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Duelo de cartas — prototipo</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--pink:#ff8fc8;--gold:#f3d9a4;--txt:#f6e9f0;--cw:112px;--ch:156px;--strip:32px}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;background:radial-gradient(ellipse at 50% 30%,#3a2440,#140c17 75%);color:var(--txt);font-family:system-ui,"Segoe UI",sans-serif;overflow:hidden;user-select:none}
+.disp{font-family:Oswald,Impact,sans-serif;letter-spacing:.04em}
+.table{position:absolute;inset:30px 20px 150px;border-radius:50%/42%;background:radial-gradient(ellipse,#5a3560 0%,#432649 60%,#2f1a34 100%);border:12px solid #5c3a44;box-shadow:0 0 0 3px #a07a70 inset,0 25px 50px #000a}
+.table::after{content:"";position:absolute;inset:50px 140px;border:2px solid #ffffff14;border-radius:50%}
+
+/* cabecera */
+.top{position:fixed;left:14%;top:14px;display:flex;gap:8px;align-items:center;z-index:5}
+.top h1{margin:0 12px 0 0;font-size:26px;color:var(--gold)}
+#turn{color:#d9b6c8;font-size:14px;border-left:1px solid #fff3;padding-left:10px;margin-right:10px}
+.btn{background:#2a1a2e;border:1px solid #6b4b5e;color:var(--txt);padding:7px 12px;cursor:pointer;font-size:13px}
+.btn:hover{background:#3a2440}
+
+/* paneles de jugador */
+.hero{position:fixed;display:flex;gap:10px;align-items:center;background:linear-gradient(90deg,#2a1a2e,#1d1220);border:1px solid #8a6070;padding:8px 12px;z-index:5}
+.hero .pic{width:84px;height:84px;display:grid;place-items:center;font:700 40px Oswald,Impact;border:2px solid #c58aa0}
+.hero .hp{font:700 24px Oswald,Impact;text-align:right}
+.hero .hearts{display:grid;grid-template-columns:repeat(8,16px);font-size:13px;color:#ffffff30}
+.hero .hearts .on{color:var(--pink)}
+.hero i{font-style:normal}
+.hero small{color:#c9a9b8;font-size:11px}
+#ehero{top:12px;right:12%}
+#ehero .pic{background:linear-gradient(160deg,#3b2a55,#111)}
+#phero{left:12%;bottom:200px}
+#phero .pic{background:linear-gradient(160deg,#e0455a,#7a1830)}
+
+/* tablero */
+.board{position:absolute;left:50%;top:43%;transform:translate(-50%,-50%);display:grid;grid-template-columns:repeat(3,calc(var(--cw) + 10px));column-gap:150px;row-gap:10px;z-index:2}
+.lane{text-align:center;font-size:13px;color:#e8cfd9;white-space:nowrap}
+.lane::before,.lane::after{content:" —— ";color:#ffffff40}
+.slot{position:relative;width:calc(var(--cw) + 10px);height:calc(var(--ch) + 3 * var(--strip) + 6px)}
+.st{position:absolute;left:5px;width:var(--cw);height:var(--ch)}
+.board.canmove [id^=p] .st{cursor:grab}
+.st.dragging{opacity:.25}
+.empty{position:absolute;left:5px;width:var(--cw);height:var(--ch);background:#2a17304d;border:1px solid #ffffff1f;display:grid;place-items:center;font-size:36px;color:#ffffff22;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+#e0 .empty,#e1 .empty,#e2 .empty{bottom:0}
+#p0 .empty,#p1 .empty,#p2 .empty{top:0}
+.slot.target{outline:2px dashed #ff8fc866;outline-offset:4px}
+.slot.over{outline:2px solid var(--pink);background:#ff8fc81a}
+.pick{position:absolute;left:calc(100% + 8px);top:calc(50% + 20px);font:700 13px Oswald,Impact;letter-spacing:.04em;padding:3px 9px;background:#2a1a2e;border:1px solid #8a5070;color:#d9b6c8;cursor:pointer;white-space:nowrap;z-index:6}
+.pick:hover{border-color:#ffc2dd}
+.pick.on{background:linear-gradient(90deg,#9a2f5c,#d8467a);color:#fff;border-color:#ffc2dd}
+.pick.off{opacity:.35;cursor:default}
+.slot.picked::before{content:"";position:absolute;inset:-6px;border:2px solid #ff5d7a99;box-shadow:0 0 18px #ff5d7a55;pointer-events:none}
+.total{position:absolute;left:calc(100% + 8px);white-space:nowrap;top:50%;transform:translateY(-50%);font:700 18px Oswald,Impact;color:#ffb3d6;background:#1a0e1dd9;border:1px solid #8a5070;padding:2px 7px;cursor:help}
+/* vista previa al pasar el mouse por un carril: qué rompe un golpe */
+.st.doom::after,.st.hurt::after{position:absolute;inset:0;display:flex;justify-content:flex-end;padding:4px 8px;font:700 18px Oswald,Impact;color:#fff;pointer-events:none;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+.st.doom::after{content:"✖";background:repeating-linear-gradient(135deg,#ff204455 0 8px,#ff204422 8px 16px);box-shadow:inset 0 0 0 2px #ff3355}
+.st.hurt::after{content:attr(data-hurt);background:#ffb02026;box-shadow:inset 0 0 0 2px #ffb020}
+[id^=e] .st.doom::after,[id^=e] .st.hurt::after{align-items:flex-end}
+.preview{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;background:#140b17f2;border:1px solid #ff5d7a;padding:3px 9px;font-size:12px;z-index:20;pointer-events:none}
+[id^=p] .preview{bottom:-30px}
+[id^=e] .preview{top:-30px}
+/* efectos */
+.frag{position:fixed;pointer-events:none;z-index:45}
+.spark{position:fixed;width:6px;height:6px;border-radius:2px;pointer-events:none;z-index:46}
+
+/* carta: la fila activa mira al rival; los números siempre derechos */
+.card{position:relative;width:var(--cw);height:var(--ch);padding:3px;background:linear-gradient(160deg,#ffc2dd,#9a5c8a 50%,#e6a6c4);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);transition:filter .2s}
+.face{height:100%;display:flex;flex-direction:column;background:#24132a;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);overflow:hidden}
+.row{height:calc(var(--strip) - 3px);flex:none;display:flex;align-items:center;gap:5px;padding:0 6px 0 10px;z-index:2}
+.row.atk{background:linear-gradient(90deg,#b3203d,#7a1430)}
+.row.def{background:linear-gradient(90deg,#2050b8,#163478)}
+.row.off{filter:saturate(.35) brightness(.7)}
+.row .v{font:700 18px Oswald,Impact;cursor:help}
+.art{flex:1;position:relative;display:grid;place-items:center;font-size:50px;text-shadow:0 4px 12px #0008}
+.art .g{transition:transform .2s}
+.art.rot .g{transform:rotate(180deg)}
+.name{position:absolute;left:0;right:0;bottom:3px;text-align:center;font:italic 700 15px Oswald,Impact;text-transform:uppercase;line-height:1;text-shadow:0 2px 0 #000,0 0 6px #000}
+.card.sick{filter:saturate(.5) brightness(.8)}
+
+/* mano y arrastre */
+#hand{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:flex;z-index:6}
+.hcard{margin:0 -6px;transform:rotate(var(--r));transform-origin:50% 120%;transition:transform .15s;cursor:grab}
+.hcard:hover{transform:rotate(0) translateY(-26px) scale(1.08);z-index:2}
+.hcard.dragging{opacity:.25}
+.ghost{position:fixed;pointer-events:none;z-index:70;transform:scale(1.08);filter:drop-shadow(0 10px 18px #000c)}
+#pdeck{position:fixed;left:calc(50% - 520px);bottom:30px;font-size:12px;color:#c9a9b8}
+
+/* botón */
+#atk{position:fixed;right:11%;bottom:160px;padding:10px 34px;font:italic 700 26px Oswald,Impact;color:#fff;background:linear-gradient(90deg,#9a2f5c,#d8467a);border:2px solid #ffc2dd;transform:skewX(-14deg);cursor:pointer;z-index:6}
+#atk:disabled{filter:grayscale(.8) brightness(.6);cursor:default}
+#hint{position:fixed;right:11%;top:calc(100vh - 152px);font-size:12px;color:#c9a9b8;text-align:right;width:280px;line-height:1.4}
+
+#log{position:fixed;left:14px;top:110px;width:230px;font-size:12px;line-height:1.5;color:#d8c2cc;z-index:4}
+#log div:not(:first-child){opacity:.55}
+
+#tip{position:fixed;display:none;max-width:250px;background:#140b17f2;border:1px solid #6fb6ff;padding:8px 10px;font-size:13px;line-height:1.35;z-index:80;pointer-events:none}
+#tip b{color:#9fd0ff}
+.float{position:fixed;font:700 30px Oswald,Impact;color:#ff5d7a;text-shadow:0 2px 0 #000;pointer-events:none;z-index:50;white-space:nowrap;animation:up .95s forwards}
+.float.gold{color:#ffd76a;font-size:22px}
+.float.big{font-size:44px}
+@keyframes up{0%{transform:scale(1.7)}15%{transform:scale(1)}70%{opacity:1}100%{transform:translateY(-55px);opacity:0}}
+#banner{position:fixed;left:50%;top:43%;transform:translate(-50%,-50%);font:italic 700 56px Oswald,Impact;color:#fff;text-shadow:0 0 20px #ff8fc8;pointer-events:none;opacity:0;z-index:30}
+#banner.show{animation:ban 1.1s}
+@keyframes ban{15%,70%{opacity:1}100%{opacity:0}}
+
+.ov{position:fixed;inset:0;background:#0b060dcc;display:none;place-items:center;z-index:60;text-align:center}
+.ov h2{font:700 40px Oswald,Impact;margin:20px 0 10px}
+#net input{background:#1a0f1d;border:1px solid #6b4b5e;color:var(--txt);padding:7px 10px;font:600 16px Oswald,Impact;width:110px;text-align:center;text-transform:uppercase;letter-spacing:3px}
+#net p{min-height:22px;font-size:15px}
+#net b{color:var(--gold);font-size:22px;letter-spacing:3px}
+.coinwrap{perspective:600px;display:inline-block}
+.coin{width:150px;height:150px;position:relative;transform-style:preserve-3d}
+.coin div{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;font:700 30px Oswald,Impact;backface-visibility:hidden;border:6px solid #b8893c;box-shadow:inset 0 0 20px #0006}
+.coin .f{background:radial-gradient(#ffe7a8,#d9a84c);color:#5a3a10}
+.coin .b{background:radial-gradient(#e0c3ff,#7c4bb0);color:#2a1040;transform:rotateY(180deg)}
+.spin-p{animation:spinP 1.8s cubic-bezier(.2,.7,.3,1) forwards}
+.spin-e{animation:spinE 1.8s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes spinP{to{transform:rotateY(1800deg)}}
+@keyframes spinE{to{transform:rotateY(1980deg)}}
+.card.skillc{background:linear-gradient(160deg,#ffe7a8,#b8893c 50%,#f3d9a4);cursor:help}
+.row.skill{background:linear-gradient(90deg,#7a5a1c,#4a3410);gap:6px}
+.row .sn{font:italic 700 13px Oswald,Impact;text-transform:uppercase;white-space:nowrap;overflow:hidden}
+.art.sk{background:radial-gradient(circle at 50% 35%,#5a3f7a,#24132a);display:flex;flex-direction:column;justify-content:center;gap:4px;padding:4px 6px}
+.art.sk .g{font-size:38px;text-align:center}
+.desc{font-size:10px;line-height:1.25;text-align:center;color:#f3e6c8}
+</style>
+</head>
+<body>
+<div class="table"></div>
+
+<div class="top">
+  <h1 class="disp">ARENA</h1><span id="turn" class="disp"></span>
+  <button class="btn" onclick="nuevo()">Nuevo duelo</button>
+  <button class="btn" id="shk"></button>
+  <button class="btn" onclick="$('#net').style.display='grid'">En línea</button>
+</div>
+
+<div class="hero" id="ehero">
+  <div><small class="disp" id="ename">RIVAL · LURIA</small><div class="hp" id="ehp"></div><div class="hearts" id="ehearts"></div><small id="ehand"></small></div>
+  <div class="pic">L</div>
+</div>
+<div class="hero" id="phero">
+  <div class="pic">TÚ</div>
+  <div><small class="disp">TÚ</small><div class="hp" id="php"></div><div class="hearts" id="phearts"></div></div>
+</div>
+
+<div class="board">
+  <div class="slot" id="e0"></div><div class="slot" id="e1"></div><div class="slot" id="e2"></div>
+  <div class="lane disp">IZQUIERDA</div><div class="lane disp">CENTRO</div><div class="lane disp">DERECHA</div>
+  <div class="slot" id="p0"></div><div class="slot" id="p1"></div><div class="slot" id="p2"></div>
+</div>
+
+<div id="hand"></div><div id="pdeck"></div>
+<button id="atk">ATACAR</button><div id="hint"></div>
+<div id="log"></div>
+<div id="tip"></div><div id="banner"></div>
+
+<div class="ov" id="coin"><div>
+  <div class="coinwrap"><div class="coin" id="coinface"><div class="f">TÚ</div><div class="b" id="coinb">LURIA</div></div></div>
+  <h2 id="coinmsg"></h2>
+</div></div>
+<div class="ov" id="net"><div>
+  <h2>EN LÍNEA · HUMANO VS HUMANO</h2>
+  <button class="btn" id="mk">Crear sala</button> o
+  <input id="code" maxlength="5" placeholder="CÓDIGO"> <button class="btn" id="join">Unirse</button>
+  <p id="netmsg"></p>
+  <button class="btn" onclick="$('#net').style.display='none'">Cerrar</button>
+</div></div>
+<div class="ov" id="end"><div><h2 id="endmsg"></h2><button class="btn" onclick="nuevo()">Nuevo duelo</button></div></div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+// Dos tipos de carta:
+//  - unidad: valor de ataque (extremo rojo) y de defensa (extremo azul); se coloca girada a uno u otro.
+//  - habilidad: carta entera; hace efecto mientras esté en la pila (el "sándwich") de su carril.
+// Reglas de daño (golpe a una pila, desde el frente):
+//  - carta en ATAQUE: muere al recibir cualquier daño y el daño sigue entero hacia atrás.
+//  - carta en DEFENSA: absorbe el daño con su vida; si muere, el resto NO pasa.
+//  - carta de HABILIDAD: se destruye al recibir daño y frena el resto.
+//  - si el daño atraviesa toda la pila (o el carril está vacío), llega al jugador.
+const SK={
+  filo:     {i:'🗡',n:'Filo',      d:'El golpe de este carril hace +1 de daño.'},
+  sed:      {i:'🩸',n:'Sangre',    d:'Cuando este carril mata una carta, sus cartas de ataque ganan +1 ⚔.'},
+  botin:    {i:'🛡',n:'Botín',     d:'Cuando este carril mata una carta, sus cartas de defensa ganan +1 🛡.'},
+  bendicion:{i:'✚', n:'Bendición', d:'Al colocarla, las cartas de defensa de este carril ganan +1 de vida.'},
+  espinas:  {i:'🌵',n:'Espinas',   d:'+1 espina en este carril: al golpearlo, el carril atacante recibe 1 de daño por espina.'},
+};
+const UNITS=[
+  {n:'Vesper',   atk:3,def:3,g:'🦇',c:['#5b2a86','#e26bb0']},
+  {n:'Nyx',      atk:4,def:2,g:'🌙',c:['#1d2b64','#8a5cf6']},
+  {n:'Coral',    atk:1,def:5,g:'🐚',c:['#ff7e5f','#feb47b']},
+  {n:'Sable',    atk:2,def:5,g:'🗡',c:['#232526','#6b6f7a']},
+  {n:'Ivy Thorn',atk:2,def:4,g:'🌿',c:['#134e5e','#71b280']},
+  {n:'Rubí',     atk:3,def:3,g:'💎',c:['#8e0e00','#e0455a']},
+  {n:'Lilith',   atk:3,def:4,g:'😈',c:['#3a0a2a','#c0306a']},
+  {n:'Aurora',   atk:2,def:4,g:'✨',c:['#2b5876','#c2e9fb']},
+  {n:'Kestrel',  atk:4,def:2,g:'🦅',c:['#614385','#516395']},
+  {n:'Mora',     atk:2,def:3,g:'🍇',c:['#41295a','#2f0743']},
+  {n:'Selene',   atk:1,def:6,g:'🌕',c:['#355c7d','#c06c84']},
+  {n:'Brasa',    atk:3,def:2,g:'🔥',c:['#cb2d3e','#ef473a']},
+];
+const SKILL_CARDS=false; // cartas de habilidad fuera del mazo por ahora (su código queda)
+const HP=16, HAND_SIZE=7, STACK_MAX=4, PLAYS_PER_TURN=2, ATTACK_LANES=2, MOVES_PER_TURN=1, STRIP=32;
+// Perillas de los efectos (ms / px)
+const FX={lunge:620, impactAt:.55, holdUntil:.68, reach:48, thornsDelay:420, beat:650, shakeMax:14};
+let SHAKE=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const $=s=>document.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let S, uid=0, drag=null, NET=null, RIVAL='Luria';
+
+const makeUnit=p=>({...p,base:p,kind:'unit',uid:++uid,hp:p.def,mode:'atk',sick:true});
+// al volver al mazo la carta recupera sus valores de fábrica
+const resetCard=c=>{if(c.kind==='unit')Object.assign(c,{atk:c.base.atk,def:c.base.def,hp:c.base.def,mode:'atk',sick:true})};
+const makeSkill=k=>({kind:'skill',skill:k,n:SK[k].n,uid:++uid});
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+const newDeck=()=>shuffle([...UNITS,...UNITS].map(makeUnit).concat(SKILL_CARDS?Object.keys(SK).flatMap(k=>[makeSkill(k),makeSkill(k)]):[]));
+const newSide=()=>({hp:HP,max:HP,deck:newDeck(),discard:[],hand:[],field:[[],[],[]],turns:0});
+// Descarta la mano y roba HAND_SIZE; si el mazo se acaba, el descarte se baraja y vuelve a ser el mazo.
+function drawHand(w){
+  const s=S[w];
+  s.discard.push(...s.hand);s.hand=[];
+  while(s.hand.length<HAND_SIZE){
+    if(!s.deck.length){
+      if(!s.discard.length)break;
+      s.deck=shuffle(s.discard.splice(0));s.deck.forEach(resetCard);
+      log(`Mazo de ${nameOf(w)} rearmado (${s.deck.length} cartas).`);
+    }
+    s.hand.push(s.deck.pop());
+  }
+}
+const foeOf=w=>w==='p'?'e':'p';
+const nameOf=w=>w==='p'?'Tú':RIVAL;
+const LANES=['izquierda','centro','derecha'];
+const isAtk=c=>c.kind==='unit'&&c.mode==='atk';
+const isDef=c=>c.kind==='unit'&&c.mode==='def';
+const countSkill=(stack,k)=>stack.filter(c=>c.skill===k).length;
+
+function log(t){const l=$('#log');l.insertAdjacentHTML('afterbegin',`<div>${t}</div>`);while(l.children.length>9)l.lastChild.remove()}
+function banner(t){const b=$('#banner');b.textContent=t;b.classList.remove('show');void b.offsetWidth;b.classList.add('show')}
+
+function rowHTML(c,end){
+  const on=c.mode===end;
+  const v=end==='atk'
+    ?`<span class="v" data-tip="<b>⚔ Ataque ${c.atk}</b><br>Girada a ataque suma al golpe del carril. Si recibe daño muere al instante y el daño sigue de largo.">⚔ ${c.atk}</span>`
+    :`<span class="v" data-tip="<b>🛡 Defensa ${c.hp}/${c.def}</b><br>Girada a defensa no ataca: absorbe el daño con esta vida y, si muere, frena el resto.">🛡 ${c.hp}</span>`;
+  return `<div class="row ${end} ${on?'on':'off'}">${v}</div>`;
+}
+// who = 'p' (mano y campo propio: extremo activo arriba) o 'e' (campo rival: extremo activo abajo)
+function cardHTML(c,who,onField){
+  if(c.kind==='skill'){
+    const s=SK[c.skill];
+    const row=`<div class="row skill"><span class="v">${s.i}</span><span class="sn">${s.n}</span></div>`;
+    const body=`<div class="art sk"><span class="g">${s.i}</span><div class="desc">${s.d}</div></div>`;
+    return `<div class="card skillc" data-tip="<b>${s.i} ${s.n}</b> · habilidad<br>${s.d}<br><i>Si recibe daño se destruye y frena el resto.</i>"><div class="face">${who==='p'?row+body:body+row}</div></div>`;
+  }
+  const off=c.mode==='atk'?'def':'atk';
+  const rows=who==='p'?[c.mode,off]:[off,c.mode];
+  return `<div class="card ${onField&&c.sick&&isAtk(c)?'sick':''}"><div class="face">
+    ${rowHTML(c,rows[0])}
+    <div class="art ${rows[0]==='def'?'rot':''}" style="background:linear-gradient(160deg,${c.c[0]},${c.c[1]})"><span class="g">${c.g}</span><div class="name">${c.n}</div></div>
+    ${rowHTML(c,rows[1])}</div></div>`;
+}
+
+const myTurn=()=>S.turn==='p'&&!S.busy;
+const canPlay=()=>myTurn()&&S.played<PLAYS_PER_TURN;
+const canMove=()=>myTurn()&&S.moved<MOVES_PER_TURN;
+const strikers=stack=>stack.filter(c=>isAtk(c)&&!c.sick);
+const sumAtk=cards=>cards.length?cards.reduce((s,c)=>s+c.atk,0):0;
+const laneAtk=stack=>{const st=strikers(stack);return st.length?sumAtk(st)+countSkill(stack,'filo'):0};
+// golpe que tendrá el carril en su próximo turno (las recién jugadas ya estarán listas)
+const potAtk=stack=>{const st=stack.filter(isAtk);return st.length?sumAtk(st)+countSkill(stack,'filo'):0};
+const laneDef=stack=>stack.filter(isDef).reduce((s,c)=>s+c.hp,0);
+// sólo ATTACK_LANES carriles atacan por turno; por defecto los que más pegan
+const autoPick=w=>S.turnNo>1?[0,1,2].filter(i=>laneAtk(S[w].field[i])>0).sort((a,b)=>laneAtk(S[w].field[b])-laneAtk(S[w].field[a])).slice(0,ATTACK_LANES):[];
+const pickedLanes=()=>S.picks.filter(i=>laneAtk(S.p.field[i])>0);
+const anyAttack=()=>S.turnNo>1&&pickedLanes().length>0;
+
+// Simula un golpe sin tocar nada. Lo que se rompe es siempre un prefijo de la pila.
+function simHit(stack,dmg){
+  const broken=[];
+  for(const c of stack){
+    if(dmg<=0)break;
+    if(isAtk(c)){broken.push(c);continue}
+    if(isDef(c)&&dmg<c.hp)return {broken,rest:0,hurt:c,hurtTo:c.hp-dmg};
+    broken.push(c);return {broken,rest:0};
+  }
+  return {broken,rest:dmg};
+}
+function hitStack(stack,dmg){
+  const r=simHit(stack,dmg);
+  if(r.hurt)r.hurt.hp=r.hurtTo;
+  stack.splice(0,r.broken.length);
+  r.broken.forEach(c=>log(`<b>${c.n}</b> se rompe${isAtk(c)?' (el daño sigue)':' y frena el daño'}.`));
+  return r;
+}
+// vista previa: el carril w,i recibe el golpe del carril de enfrente
+function previewFor(w,i){
+  const aw=foeOf(w), as=S[aw].field[i];
+  const dmg=aw==='p'&&S.turn==='p'?laneAtk(as):potAtk(as);
+  return {aw,dmg,...simHit(S[w].field[i],dmg)};
+}
+
+function render(){
+  const hov=S.hover&&!drag?{w:S.hover[0],i:+S.hover[1]}:null;
+  for(const w of ['e','p']){
+    const s=S[w];
+    s.field.forEach((stack,i)=>{
+      const el=$('#'+w+i), side=w==='p'?'top':'bottom';
+      const pv=hov&&hov.w===w&&hov.i===i?previewFor(w,i):null;
+      const sp=countSkill(stack,'espinas');
+      // índice 0 = frente (pegado al centro); las de atrás se apilan encima y dejan ver la franja activa
+      el.innerHTML=(stack.length?stack.map((c,k)=>{
+          const doom=pv&&pv.broken.includes(c)?'doom':pv&&pv.hurt===c?'hurt':'';
+          const dr=drag&&drag.from==='field'&&w==='p'&&drag.lane===i&&drag.k===k?'dragging':'';
+          return `<div class="st ${doom} ${dr}" data-uid="${c.uid}" data-k="${k}" data-skill="${c.skill||''}" ${doom==='hurt'?`data-hurt="🛡${pv.hurtTo}"`:''} style="${side}:${k*STRIP}px;z-index:${k+1}">${cardHTML(c,w,true)}</div>`;
+        }).join('')
+        :'<div class="empty">✦</div>')
+        +(stack.length?`<div class="total" data-tip="<b>Carril</b><br>⚔ golpe: ataque de las cartas en ataque listas (+ Filo).<br>🛡 defensa: vida sumada de las cartas en defensa.">⚔${laneAtk(stack)} · 🛡${laneDef(stack)}${sp?` · 🌵${sp}`:''}</div>`:'')
+        +(w==='p'&&myTurn()&&S.turnNo>1?`<button class="pick ${S.picks.includes(i)?'on':''} ${laneAtk(stack)?'':'off'}" data-lane="${i}" data-tip="<b>Elegir carril</b><br>Sólo ${ATTACK_LANES} carriles atacan por turno. Clic para marcar o desmarcar este.">${S.picks.includes(i)?'⚔ ATACA':'⚔ atacar'}</button>`:'')
+        +(pv?`<div class="preview">${pv.dmg?`Golpe de ⚔${pv.dmg} ${pv.aw==='p'?'tuyo':'rival'}: rompe <b>${pv.broken.length}</b>${pv.rest?` · <b>${pv.rest}</b> a ${pv.aw==='p'?RIVAL:'ti'}`:''}`:'Enfrente no hay golpe'}</div>`:'');
+      el.classList.toggle('picked',w==='p'&&myTurn()&&S.picks.includes(i)&&laneAtk(stack)>0);
+      el.classList.toggle('target',w==='p'&&!!drag&&stack.length<STACK_MAX&&!(drag.from==='field'&&drag.lane===i));
+    });
+    $('#'+w+'hp').textContent=`${Math.max(0,s.hp)}/${s.max}`;
+    $('#'+w+'hearts').innerHTML=Array.from({length:s.max},(_,k)=>`<i class="${k<s.hp?'on':''}">♥</i>`).join('');
+  }
+  $('.board').classList.toggle('canmove',canMove()&&!drag);
+  const n=S.p.hand.length;
+  $('#hand').innerHTML=S.p.hand.map((c,i)=>`<div class="hcard ${drag&&drag.from==='hand'&&drag.i===i?'dragging':''}" data-i="${i}" style="--r:${(i-(n-1)/2)*4}deg">${cardHTML(c,'p')}</div>`).join('');
+  $('#ehand').textContent=NET?NET.info:`Mano ${S.e.hand.length} · Mazo ${S.e.deck.length} · Descarte ${S.e.discard.length}`;
+  $('#pdeck').innerHTML=`Mazo ${S.p.deck.length}<br>Descarte ${S.p.discard.length}`;
+  $('#turn').textContent=S.turn==='p'?'TU TURNO':S.turn==='e'?'TURNO RIVAL':'';
+  const b=$('#atk'), mine=myTurn();
+  b.disabled=!mine;
+  b.textContent=mine&&!anyAttack()?'TERMINAR':'ATACAR';
+  $('#hint').innerHTML=!mine?'':
+    (S.turnNo===1?'Primer turno: nadie ataca.<br>':'')+
+    (canPlay()?`Arrastra cartas a un carril (te quedan ${PLAYS_PER_TURN-S.played}; máx. ${STACK_MAX}, van detrás).<br><b>Clic derecho</b> o <b>R</b> gira una unidad.<br>`:'Ya jugaste tus cartas.<br>')+
+    (canMove()?'Puedes <b>mover 1 carta</b> de tu campo a otro carril.<br>':'')+
+    (S.turnNo>1?`Atacan sólo <b>${ATTACK_LANES} carriles</b>: elígelos con el botón ⚔ de cada uno.<br>`:'')+
+    'Pasa el mouse por un carril para ver qué rompe un golpe.';
+  $('#shk').textContent='Sacudida: '+(SHAKE?'sí':'no');
+}
+
+// ---------- efectos ----------
+const slotEl=(w,i)=>$('#'+w+i);
+const heroEl=w=>$('#'+w+'hero');
+function floatAt(el,txt,cls=''){
+  if(!el)return;const r=el.getBoundingClientRect();
+  const f=document.createElement('div');f.className='float '+cls;f.textContent=txt;
+  document.body.appendChild(f);
+  f.style.left=r.left+r.width/2-f.offsetWidth/2+'px';f.style.top=r.top+r.height/3+'px';
+  setTimeout(()=>f.remove(),950);
+}
+function shakeFrames(px,n=7){
+  const f=[{transform:'none'}];
+  for(let k=1;k<n;k++){const a=px*(1-k/n);f.push({transform:`translate(${(Math.random()*2-1)*a}px,${(Math.random()*2-1)*a}px)`})}
+  f.push({transform:'none'});return f;
+}
+function shakeEl(el,px,ms=280){if(el&&SHAKE)el.animate(shakeFrames(px),{duration:ms})}
+function screenShake(px){if(SHAKE)document.body.animate(shakeFrames(Math.min(px,FX.shakeMax),9),{duration:360})}
+function burst(x,y,n,color,dist=60){
+  for(let k=0;k<n;k++){
+    const s=document.createElement('div');s.className='spark';s.style.background=color;
+    s.style.left=x+'px';s.style.top=y+'px';document.body.appendChild(s);
+    const a=Math.random()*Math.PI*2, d=dist*(.4+Math.random()*.6);
+    s.animate([{transform:'scale(1.4)',opacity:1},{transform:`translate(${Math.cos(a)*d}px,${Math.sin(a)*d}px) scale(.3) rotate(${a*90}deg)`,opacity:0}],
+      {duration:380+Math.random()*200,easing:'cubic-bezier(.1,.7,.3,1)'}).onfinish=()=>s.remove();
+  }
+}
+// carta que se rompe: dos mitades que se separan y caen, con chispas
+function shatter(r,html){
+  for(const [clip,dir] of [['polygon(0 0,100% 0,0 100%)',-1],['polygon(100% 0,100% 100%,0 100%)',1]]){
+    const f=document.createElement('div');f.className='frag';f.innerHTML=html;
+    Object.assign(f.style,{left:r.left+'px',top:r.top+'px',clipPath:clip});
+    document.body.appendChild(f);
+    f.animate([{transform:'none',opacity:1,filter:'brightness(2.6)'},{filter:'brightness(1)',offset:.15},
+      {transform:`translate(${dir*46}px,38px) rotate(${dir*24}deg)`,opacity:0}],{duration:640,easing:'cubic-bezier(.2,.6,.4,1)'}).onfinish=()=>f.remove();
+  }
+  burst(r.left+r.width/2,r.top+r.height/2,12,'#ffc2dd',70);
+}
+// carga hacia atrás, embestida, congelado al chocar y vuelta; resuelve en el instante del choque
+function lunge(w,i){
+  const el=slotEl(w,i),d=w==='p'?-1:1;el.style.zIndex=8;
+  el.animate([{transform:'none',easing:'ease-out'},
+    {transform:`translateY(${-12*d}px) scale(.96)`,offset:.35,easing:'cubic-bezier(.5,0,1,.6)'},
+    {transform:`translateY(${FX.reach*d}px) scale(1.07)`,offset:FX.impactAt},
+    {transform:`translateY(${FX.reach*d}px) scale(1.07)`,offset:FX.holdUntil,easing:'ease-out'},
+    {transform:'none'}],{duration:FX.lunge}).onfinish=()=>el.style.zIndex='';
+  return sleep(FX.lunge*FX.impactAt);
+}
+function contactPoint(w,i){
+  const a=slotEl(w,i).getBoundingClientRect(),b=slotEl(foeOf(w),i).getBoundingClientRect();
+  return {x:a.left+a.width/2,y:w==='p'?(a.top+b.bottom)/2:(a.bottom+b.top)/2};
+}
+function snapshot(w,i){
+  const m=new Map();
+  slotEl(w,i).querySelectorAll('.st').forEach(st=>m.set(+st.dataset.uid,{r:st.getBoundingClientRect(),html:st.innerHTML}));
+  return m;
+}
+const stEl=(w,i,c)=>slotEl(w,i).querySelector(`.st[data-uid="${c.uid}"] .card`);
+// llamar después del render que deja el resultado del golpe
+function hitFx(w,i,res,snap,dmg,label=''){
+  res.broken.forEach((c,k)=>{const s=snap.get(c.uid);if(s)setTimeout(()=>shatter(s.r,s.html),k*80)});
+  shakeEl(slotEl(w,i),6+dmg);
+  if(res.hurt)stEl(w,i,res.hurt)?.animate([{filter:'brightness(3) saturate(0)'},{filter:'none'}],{duration:180});
+  floatAt(slotEl(w,i),'-'+dmg+label,dmg>=5?'big':'');
+  if(res.broken.length)screenShake(3+res.broken.length*2);
+}
+function heroHit(w,n){
+  const el=heroEl(w);
+  shakeEl(el,10,380);
+  el.animate([{boxShadow:'0 0 0 3px #ff3355, 0 0 40px #ff3355'},{boxShadow:'none'}],{duration:500});
+  floatAt(el,'-'+n,'big');
+  screenShake(5+n*1.5);
+}
+function pulseSkill(w,i,key,text){
+  const els=slotEl(w,i).querySelectorAll(`.st[data-skill="${key}"] .card`);
+  els.forEach(c=>c.animate([{filter:'none',transform:'none'},{filter:'brightness(1.9) drop-shadow(0 0 10px #ffd76a)',transform:'scale(1.08)'},{filter:'none',transform:'none'}],{duration:520}));
+  if(els.length&&text)floatAt(els[els.length-1],text,'gold');
+}
+function pulseCards(w,i,cards){cards.forEach(c=>stEl(w,i,c)?.animate([{transform:'none'},{transform:'scale(1.1)',filter:'brightness(1.6)'},{transform:'none'}],{duration:420}))}
+function landFx(w,i){
+  const sts=slotEl(w,i).querySelectorAll('.st'),st=sts[sts.length-1];if(!st)return;
+  st.animate([{transform:'scale(1.18)',opacity:.3},{transform:'none',opacity:1}],{duration:230,easing:'cubic-bezier(.3,1.5,.6,1)'});
+  slotEl(w,i).animate([{transform:'none'},{transform:'scale(.96)'},{transform:'none'}],{duration:180,delay:170});
+  const r=st.getBoundingClientRect();
+  setTimeout(()=>burst(r.left+r.width/2,w==='p'?r.bottom:r.top,8,'#ffffffaa',40),170);
+}
+function flipFx(el){el?.animate([{transform:'rotate(180deg) scale(.85)'},{transform:'none'}],{duration:300,easing:'cubic-bezier(.3,1.5,.6,1)'})}
+
+// ---------- acciones ----------
+function play(w,hi,lane){
+  const s=S[w],c=s.hand.splice(hi,1)[0],stack=s.field[lane];
+  if(c.kind==='unit')c.sick=true;
+  stack.push(c);
+  const bless=c.skill==='bendicion'?stack.filter(isDef):[];
+  bless.forEach(d=>{d.def++;d.hp++});
+  S.played++;
+  log(`${nameOf(w)} juega <b>${c.n}</b>${c.kind==='unit'?` en ${c.mode==='atk'?'ataque':'defensa'}`:''} (${LANES[lane]}).`);
+  render();landFx(w,lane);
+  if(c.skill==='bendicion'){pulseSkill(w,lane,'bendicion',bless.length?'+1 🛡':'');pulseCards(w,lane,bless)}
+}
+function move(w,from,k,to){
+  const c=S[w].field[from].splice(k,1)[0];
+  S[w].field[to].push(c);S.moved++;
+  log(`${nameOf(w)} mueve <b>${c.n}</b> de ${LANES[from]} a ${LANES[to]}.`);
+  render();landFx(w,to);
+}
+
+function checkEnd(){
+  if(S.p.hp>0&&S.e.hp>0)return false;
+  S.busy=true;render();
+  $('#endmsg').textContent=S.e.hp<=0?'¡Ganaste el duelo!':'Perdiste el duelo';
+  $('#end').style.display='grid';return true;
+}
+
+function startTurn(w){
+  S.turn=w;S.turnNo++;S.played=0;S.moved=0;
+  const s=S[w];
+  s.field.forEach(st=>st.forEach(c=>c.sick=false));
+  if(s.turns++&&(w==='p'||!NET))drawHand(w);   // la primera mano ya se repartió en begin(); en línea el rival roba en su PC
+  if(w==='p')S.picks=autoPick('p');
+  S.busy=false;
+  banner(w==='p'?'TU TURNO':'TURNO DE '+RIVAL.toUpperCase());
+  render();
+  if(w==='e'&&!NET)aiTurn();
+  if(NET){if(w==='p')netSend({t:'info'});pump()}
+}
+
+async function attackPhase(w,lanes){
+  const g=S, me=S[w], fw=foeOf(w), foe=S[fw];
+  S.busy=true;render();
+  if(S.turnNo>1)for(let i=0;i<3;i++){
+    if(!lanes.includes(i))continue;
+    const mine=me.field[i], total=laneAtk(mine);
+    if(!total)continue;
+    const fil=countSkill(mine,'filo');
+    await lunge(w,i);if(S!==g)return;
+    const tgt=foe.field[i], thorns=countSkill(tgt,'espinas');
+    const cp=contactPoint(w,i);
+    const snap=snapshot(fw,i);
+    const res=hitStack(tgt,total);foe.discard.push(...res.broken);
+    foe.hp-=res.rest;
+    const sa=res.broken.length?countSkill(mine,'sed'):0, bo=res.broken.length?countSkill(mine,'botin'):0;
+    const gainA=sa?mine.filter(isAtk):[], gainD=bo?mine.filter(isDef):[];
+    gainA.forEach(c=>c.atk+=sa);gainD.forEach(c=>{c.def+=bo;c.hp+=bo});
+    log(`${LANES[i]}: golpe de ${total}${res.rest?`, ${res.rest} a ${nameOf(fw)}`:''}.`);
+    render();
+    burst(cp.x,cp.y,10+total*2,'#fff2b0',50+total*6);
+    hitFx(fw,i,res,snap,total);
+    if(res.rest)heroHit(fw,res.rest);
+    if(fil)pulseSkill(w,i,'filo','+'+fil+' ⚔');
+    if(thorns)pulseSkill(fw,i,'espinas','🌵');
+    if(sa){pulseSkill(w,i,'sed','+'+sa+' ⚔');pulseCards(w,i,gainA)}
+    if(bo){pulseSkill(w,i,'botin','+'+bo+' 🛡');pulseCards(w,i,gainD)}
+    if(thorns){
+      await sleep(FX.thornsDelay);if(S!==g)return;
+      const snapA=snapshot(w,i), r2=hitStack(mine,thorns);me.discard.push(...r2.broken);
+      log(`Espinas: ${thorns} de vuelta.`);
+      render();hitFx(w,i,r2,snapA,thorns,' 🌵');
+    }
+    await sleep(FX.beat);if(S!==g)return;
+    if(checkEnd())return;
+  }
+  S.busy=false;
+  startTurn(fw);
+}
+
+// IA mínima: habilidades en un carril que ya tenga cartas; unidades giradas a defensa si defienden más de lo que pegan,
+// tapando primero los carriles donde tienes cartas. No mueve cartas.
+async function aiTurn(){
+  const g=S;S.busy=true;render();
+  const e=S.e;
+  for(let k=0;k<PLAYS_PER_TURN;k++){
+    await sleep(700);if(S!==g)return;
+    const free=[0,1,2].filter(i=>e.field[i].length<STACK_MAX);
+    if(!e.hand.length||!free.length)break;
+    const withCards=free.filter(i=>e.field[i].length);
+    let hi=e.hand.findIndex(c=>c.kind==='skill'), lane;
+    if(hi>=0&&withCards.length)lane=withCards[0];
+    else{
+      hi=e.hand.reduce((b,c,i)=>c.kind==='unit'&&(b<0||c.atk+c.def>e.hand[b].atk+e.hand[b].def)?i:b,-1);
+      if(hi<0)break;
+      const c=e.hand[hi];c.mode=c.def>c.atk?'def':'atk';
+      lane=free.find(i=>!e.field[i].length&&S.p.field[i].length)??free.reduce((b,i)=>e.field[i].length<e.field[b].length?i:b,free[0]);
+    }
+    play('e',hi,lane);
+  }
+  await sleep(600);if(S!==g)return;
+  attackPhase('e',autoPick('e'));
+}
+
+async function coinFlip(first){
+  const g=S;
+  const c=$('#coinface');c.className='coin';void c.offsetWidth;c.className='coin spin-'+first;
+  $('#coinmsg').textContent='Lanzando moneda…';$('#coin').style.display='grid';
+  await sleep(1900);if(S!==g)return;
+  $('#coinmsg').textContent=first==='p'?'¡Empiezas tú!':'Empieza '+RIVAL;
+  await sleep(1300);if(S!==g)return;
+  $('#coin').style.display='none';
+  log(`Moneda: empieza ${nameOf(first)}.`);
+  startTurn(first);
+}
+
+function nuevo(){
+  if(NET){if(NET.host)netStart();else netSend({t:'rematch'});return}
+  begin(Math.random()<.5?'p':'e');
+}
+function begin(first){
+  endDrag(false);
+  RIVAL=NET?'Rival':'Luria';
+  $('#ename').textContent=NET?'RIVAL · EN LÍNEA':'RIVAL · LURIA';$('#coinb').textContent=RIVAL.toUpperCase();
+  S={p:newSide(),e:newSide(),turn:null,turnNo:0,busy:true,played:0,moved:0,hover:null,picks:[]};
+  drawHand('p');if(!NET)drawHand('e');
+  $('#end').style.display='none';$('#log').innerHTML='';
+  render();coinFlip(first);
+}
+
+// ---------- en línea (humano vs humano por sala, P2P con PeerJS) ----------
+// Cada PC es dueña de su mazo y su mano; se mandan las acciones (jugar con la carta entera, mover, atacar con qué carriles)
+// y cada PC repite el combate, que es determinista. 'e' es siempre el rival visto desde esta PC.
+const ROOM='duelo-apilado-';
+function netSend(m){if(NET?.conn.open)NET.conn.send({...m,info:`Mano ${S.p.hand.length} · Mazo ${S.p.deck.length} · Descarte ${S.p.discard.length}`})}
+function netStart(){const f=Math.random()<.5?'p':'e';begin(f);netSend({t:'start',first:f==='p'?'e':'p'})}
+// Los mensajes del rival se aplican en orden y sólo cuando no hay una animación en curso.
+function pump(){
+  while(NET&&NET.inbox.length&&(!S||!S.busy||NET.inbox[0].t==='start'||NET.inbox[0].t==='rematch')){
+    const m=NET.inbox.shift();
+    NET.info=m.info||NET.info;
+    if(m.t==='start'){begin(m.first);netSend({t:'info'})}
+    else if(m.t==='rematch'){if(NET.host)netStart()}
+    else if(m.t==='play'){S.e.hand.push({...m.card,uid:++uid});play('e',S.e.hand.length-1,m.lane)}
+    else if(m.t==='move')move('e',m.from,m.k,m.to);
+    else if(m.t==='attack')attackPhase('e',m.lanes);
+    render();
+  }
+}
+const netMsg=h=>$('#netmsg').innerHTML=h;
+function netOpen(code){
+  if(typeof Peer==='undefined')return netMsg('No cargó PeerJS: hace falta internet.');
+  if(NET)return netMsg('Ya estás en una sala.');
+  const host=!code;code=(code||Math.random().toString(36).slice(2,7)).toUpperCase();
+  const peer=new Peer(host?ROOM+code:undefined);
+  netMsg('Conectando…');
+  peer.on('open',()=>{if(host)netMsg(`Sala <b>${code}</b><br>Pásale el código a tu rival y espera.`);else wire(peer.connect(ROOM+code,{reliable:true}),peer,false)});
+  peer.on('connection',c=>{if(!NET)wire(c,peer,true);else c.close()});
+  peer.on('error',e=>netMsg(e.type==='peer-unavailable'?'No existe esa sala.':e.type==='unavailable-id'?'Código ocupado, crea otra sala.':'Error de red: '+e.type));
+}
+function wire(conn,peer,host){
+  conn.on('open',()=>{
+    NET={host,peer,conn,inbox:[],info:''};
+    $('#net').style.display='none';
+    if(host)netStart();
+  });
+  conn.on('data',m=>{if(NET){NET.inbox.push(m);pump()}});
+  conn.on('close',()=>{
+    if(NET?.conn!==conn)return;
+    NET=null;peer.destroy();
+    if(S)S.busy=true;
+    $('#endmsg').textContent='Rival desconectado';$('#end').style.display='grid';
+  });
+}
+$('#mk').onclick=()=>netOpen(null);
+$('#join').onclick=()=>{const c=$('#code').value.trim();if(c)netOpen(c);else netMsg('Escribe el código de la sala.')};
+
+// ---------- arrastrar (mano → carril, o mover 1 carta de carril) y girar ----------
+const dragCard=()=>drag.from==='hand'?S.p.hand[drag.i]:S.p.field[drag.lane][drag.k];
+function flip(c){if(c.kind==='unit')c.mode=c.mode==='atk'?'def':'atk'}
+function drawGhost(){drag.ghost.innerHTML=cardHTML(dragCard(),'p')}
+function moveGhost(x,y){drag.ghost.style.left=x-drag.dx+'px';drag.ghost.style.top=y-drag.dy+'px'}
+function slotUnder(x,y){
+  const el=document.elementFromPoint(x,y)?.closest('.slot');
+  if(!el||el.id[0]!=='p')return null;
+  const i=+el.id[1];
+  if(drag.from==='field'&&i===drag.lane)return null;
+  return S.p.field[i].length<STACK_MAX?i:null;
+}
+function startDrag(e,el,info){
+  e.preventDefault();
+  const r=el.getBoundingClientRect();
+  drag={...info,dx:e.clientX-r.left,dy:e.clientY-r.top,ghost:document.createElement('div')};
+  drag.ghost.className='ghost';document.body.appendChild(drag.ghost);
+  drawGhost();moveGhost(e.clientX,e.clientY);$('#tip').style.display='none';render();
+}
+function endDrag(drop,x,y){
+  if(!drag)return;
+  const lane=drop?slotUnder(x,y):null, d=drag;
+  drag.ghost.remove();drag=null;
+  document.querySelectorAll('.slot.over').forEach(s=>s.classList.remove('over'));
+  if(lane==null){render();return}
+  if(d.from==='hand'){const c=S.p.hand[d.i];play('p',d.i,lane);netSend({t:'play',card:c,lane})}
+  else{move('p',d.lane,d.k,lane);netSend({t:'move',from:d.lane,k:d.k,to:lane})}
+}
+function flipNow(){
+  if(drag){if(drag.from!=='hand')return;flip(dragCard());drawGhost();render();flipFx(drag.ghost.firstElementChild);return true}
+  const h=document.querySelector('.hcard:hover');
+  if(h){const i=+h.dataset.i;flip(S.p.hand[i]);render();flipFx($(`.hcard[data-i="${i}"] .card`));return true}
+}
+$('#hand').addEventListener('pointerdown',e=>{
+  const h=e.target.closest('.hcard');
+  if(h&&e.button===0&&canPlay())startDrag(e,h,{from:'hand',i:+h.dataset.i});
+});
+$('.board').addEventListener('pointerdown',e=>{
+  const st=e.target.closest('.st'),slot=st?.closest('.slot');
+  if(!st||e.button!==0||slot.id[0]!=='p'||!canMove())return;
+  startDrag(e,st,{from:'field',lane:+slot.id[1],k:+st.dataset.k});
+});
+addEventListener('pointermove',e=>{
+  if(!drag)return;
+  moveGhost(e.clientX,e.clientY);
+  const lane=slotUnder(e.clientX,e.clientY);
+  [0,1,2].forEach(i=>slotEl('p',i).classList.toggle('over',i===lane));
+});
+addEventListener('pointerup',e=>endDrag(true,e.clientX,e.clientY));
+addEventListener('contextmenu',e=>{if(drag||e.target.closest('.hcard')){e.preventDefault();flipNow()}});
+addEventListener('keydown',e=>{if(e.key.toLowerCase()==='r')flipNow()});
+$('#atk').onclick=()=>{if(!myTurn())return;const l=pickedLanes();netSend({t:'attack',lanes:l});attackPhase('p',l)};
+$('.board').addEventListener('click',e=>{
+  const b=e.target.closest('.pick');
+  if(!b||!myTurn())return;
+  const i=+b.dataset.lane;
+  if(!laneAtk(S.p.field[i]))return;
+  if(S.picks.includes(i))S.picks=S.picks.filter(x=>x!==i);
+  else{S.picks.push(i);if(S.picks.length>ATTACK_LANES)S.picks.shift()}
+  render();
+});
+$('#shk').onclick=()=>{SHAKE=!SHAKE;render()};
+
+// tooltip y vista previa del carril bajo el mouse
+const tip=$('#tip');
+document.addEventListener('mouseover',e=>{
+  const t=!drag&&e.target.closest('[data-tip]');
+  if(t){tip.innerHTML=t.dataset.tip;tip.style.display='block'}else tip.style.display='none';
+  const key=e.target.closest('.slot')?.id||null;
+  if(S&&key!==S.hover){S.hover=key;if(!drag)render()}
+});
+document.addEventListener('mousemove',e=>{
+  tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+'px';
+  tip.style.top=Math.min(e.clientY+14,innerHeight-tip.offsetHeight-8)+'px';
+});
+
+nuevo();
+</script>
+</body>
+</html>
