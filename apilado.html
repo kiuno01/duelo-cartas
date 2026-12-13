@@ -113,7 +113,7 @@ body{margin:0;height:100vh;background:radial-gradient(ellipse at 50% 30%,#3a2440
 
 .ov{position:fixed;inset:0;background:#0b060dcc;display:none;place-items:center;z-index:60;text-align:center}
 .ov h2{font:700 40px Oswald,Impact;margin:20px 0 10px}
-#net input{background:#1a0f1d;border:1px solid #6b4b5e;color:var(--txt);padding:7px 10px;font:600 16px Oswald,Impact;width:110px;text-align:center;text-transform:uppercase;letter-spacing:3px}
+#code{background:#1a0f1d;border:1px solid #6b4b5e;color:var(--txt);padding:7px 10px;font:600 16px Oswald,Impact;width:110px;text-align:center;text-transform:uppercase;letter-spacing:3px}
 #net p{min-height:22px;font-size:15px}
 #net b{color:var(--gold);font-size:22px;letter-spacing:3px;cursor:pointer;border-bottom:1px dashed}
 .coinwrap{perspective:600px;display:inline-block}
@@ -169,7 +169,7 @@ body{margin:0;height:100vh;background:radial-gradient(ellipse at 50% 30%,#3a2440
 </div></div>
 <div class="ov" id="net"><div>
   <h2>EN LÍNEA · HUMANO VS HUMANO</h2>
-  <label>Modo <select id="mode" class="btn"><option value="clasico">Clásico</option><option value="energia">Energía</option><option value="pen">Penetración</option></select></label>
+  <span id="rules">Reglas: <label><input type="checkbox" value="energia"> Energía</label> <label><input type="checkbox" value="pen"> Penetración</label></span><br><br>
   <button class="btn" id="mk">Crear sala</button> o
   <input id="code" maxlength="5" placeholder="CÓDIGO"> <button class="btn" id="join">Unirse</button>
   <p id="netmsg"></p>
@@ -217,16 +217,18 @@ let SHAKE=!matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const $=s=>document.querySelector(s);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let S, uid=0, drag=null, NET=null, RIVAL='Luria', MODE='clasico';
-// Modos de duelo (el anfitrión elige; sin sala, el del selector vale para el duelo contra Luria)
-const MODES={
-  clasico:'Clásico: 2 cartas por turno. El escudo protege lo de detrás; si no hay nada detrás, el daño que sobra pasa al jugador.',
-  energia:'Energía: sin límite de cartas, cada una cuesta ⚡ (más fuerte = más cara). Energía por turno: 2, +1 cada turno tuyo, hasta 5. Daño como el clásico.',
-  pen:'Penetración: el escudo deja pasar lo que supere su vida (5 de defensa y recibe 6: pasa 1). Cada roja rota gasta 1 de daño (3 rojas seguidas piden 3).',
+let S, uid=0, drag=null, NET=null, RIVAL='Luria', RULES={};
+// Reglas opcionales, combinables (el anfitrión las elige; sin sala valen para el duelo contra Luria). Ninguna = clásico.
+const RULE_INFO={
+  energia:'⚡ Energía: sin límite de cartas, cada una cuesta energía (más fuerte = más cara). Energía por turno: 2, +1 cada turno tuyo, hasta 5.',
+  pen:'🗡 Penetración: el escudo deja pasar lo que supere su vida (5 de defensa y recibe 6: pasa 1). Cada roja rota gasta 1 de daño (3 rojas seguidas piden 3).',
 };
+const CLASSIC_INFO='Sin reglas marcadas = clásico: 2 cartas por turno; el escudo protege lo de detrás y, si no hay nada detrás, el daño que sobra pasa al jugador.';
+const pickedRules=()=>Object.fromEntries([...document.querySelectorAll('#rules input')].map(i=>[i.value,i.checked]));
+const rulesName=()=>Object.keys(RULE_INFO).filter(k=>RULES[k]).map(k=>RULE_INFO[k].split(':')[0]).join(' + ')||'Clásico';
 const ENERGY_START=2, ENERGY_MAX=5;
 const cost=c=>Math.max(1,c.base.atk+c.base.def-4); // suma 5 → 1, 6 → 2, 7 → 3
-const canAfford=(w,c)=>MODE!=='energia'||cost(c)<=S[w].en;
+const canAfford=(w,c)=>!RULES.energia||cost(c)<=S[w].en;
 
 const makeUnit=p=>({...p,base:p,kind:'unit',uid:++uid,hp:p.def,mode:'atk',sick:true});
 // al volver al mazo la carta recupera sus valores de fábrica
@@ -261,8 +263,8 @@ function banner(t){const b=$('#banner');b.textContent=t;b.classList.remove('show
 function rowHTML(c,end){
   const on=c.mode===end;
   const v=end==='atk'
-    ?`<span class="v" data-tip="<b>⚔ Ataque ${c.atk}</b><br>Girada a ataque suma al golpe del carril. Si recibe daño muere al instante y el daño sigue${MODE==='pen'?' (gasta 1 de daño)':' de largo'}.">⚔ ${c.atk}</span>`
-    :`<span class="v" data-tip="<b>🛡 Defensa ${c.hp}/${c.def}</b><br>Girada a defensa no ataca: absorbe el daño con esta vida. ${MODE==='pen'?'Lo que supere su vida sigue de largo.':'Si muere protege lo de detrás; si no hay nada detrás, lo que sobra pasa al jugador.'}">🛡 ${c.hp}</span>`;
+    ?`<span class="v" data-tip="<b>⚔ Ataque ${c.atk}</b><br>Girada a ataque suma al golpe del carril. Si recibe daño muere al instante y el daño sigue${RULES.pen?' (gasta 1 de daño)':' de largo'}.">⚔ ${c.atk}</span>`
+    :`<span class="v" data-tip="<b>🛡 Defensa ${c.hp}/${c.def}</b><br>Girada a defensa no ataca: absorbe el daño con esta vida. ${RULES.pen?'Lo que supere su vida sigue de largo.':'Si muere protege lo de detrás; si no hay nada detrás, lo que sobra pasa al jugador.'}">🛡 ${c.hp}</span>`;
   return `<div class="row ${end} ${on?'on':'off'}">${v}</div>`;
 }
 // who = 'p' (mano y campo propio: extremo activo arriba) o 'e' (campo rival: extremo activo abajo)
@@ -278,11 +280,11 @@ function cardHTML(c,who,onField){
   return `<div class="card ${onField&&c.sick&&isAtk(c)?'sick':''}"><div class="face">
     ${rowHTML(c,rows[0])}
     <div class="art ${rows[0]==='def'?'rot':''}" style="background:linear-gradient(160deg,${c.c[0]},${c.c[1]})"><span class="g">${c.g}</span><div class="name">${c.n}</div></div>
-    ${rowHTML(c,rows[1])}</div>${MODE==='energia'?`<span class="cost" data-tip="Cuesta ${cost(c)} de energía">${cost(c)}</span>`:''}</div>`;
+    ${rowHTML(c,rows[1])}</div>${RULES.energia?`<span class="cost" data-tip="Cuesta ${cost(c)} de energía">${cost(c)}</span>`:''}</div>`;
 }
 
 const myTurn=()=>S.turn==='p'&&!S.busy;
-const canPlay=()=>myTurn()&&!S.sel&&(MODE==='energia'?S.p.hand.some(c=>canAfford('p',c)):S.played<PLAYS_PER_TURN);
+const canPlay=()=>myTurn()&&!S.sel&&(RULES.energia?S.p.hand.some(c=>canAfford('p',c)):S.played<PLAYS_PER_TURN);
 const canMove=()=>myTurn()&&!S.sel&&S.moved<MOVES_PER_TURN&&S.p.field.some(st=>st.length)&&S.p.field.some(st=>!st.length);
 const strikers=stack=>stack.filter(c=>isAtk(c)&&!c.sick);
 const sumAtk=cards=>cards.length?cards.reduce((s,c)=>s+c.atk,0):0;
@@ -298,7 +300,7 @@ const canAttack=()=>S.turnNo>1&&S.p.field.some(st=>laneAtk(st)>0);
 // Simula un golpe sin tocar nada. Lo que se rompe es siempre un prefijo de la pila.
 function simHit(stack,dmg){
   const broken=[];
-  const pen=MODE==='pen';
+  const pen=RULES.pen;
   for(let k=0;k<stack.length;k++){
     const c=stack[k];
     if(dmg<=0)break;
@@ -360,7 +362,7 @@ function render(){
   b.disabled=!mine;
   b.textContent=S.sel?'¡ATACAR!':'FINALIZAR';
   $('#back').style.display=mine&&S.sel?'block':'none';
-  const plays=MODE==='energia'?`⚡ ${S.p.en??0}/${Math.min(ENERGY_START+Math.max(S.p.turns-1,0),ENERGY_MAX)}`:`🂠 Cartas ${PLAYS_PER_TURN-S.played}/${PLAYS_PER_TURN}`;
+  const plays=RULES.energia?`⚡ ${S.p.en??0}/${Math.min(ENERGY_START+Math.max(S.p.turns-1,0),ENERGY_MAX)}`:`🂠 Cartas ${PLAYS_PER_TURN-S.played}/${PLAYS_PER_TURN}`;
   $('#acts').innerHTML=!mine||S.sel?'':
     `<span class="${canPlay()?'on':'off'}" data-tip="Lo que te queda para jugar cartas este turno">${plays}</span>`+
     `<span class="${canMove()?'on':'off'}" data-tip="Puedes mover 1 carta de tu campo a un carril vacío">↔ Mover ${MOVES_PER_TURN-S.moved}/${MOVES_PER_TURN}</span>`;
@@ -465,7 +467,7 @@ function flipFx(el){el?.animate([{transform:'rotate(180deg) scale(.85)'},{transf
 function play(w,hi,lane){
   const s=S[w],c=s.hand.splice(hi,1)[0],stack=s.field[lane];
   if(c.kind==='unit')c.sick=true;
-  if(MODE==='energia')s.en-=cost(c);
+  if(RULES.energia)s.en-=cost(c);
   stack.push(c);
   const bless=c.skill==='bendicion'?stack.filter(isDef):[];
   bless.forEach(d=>{d.def++;d.hp++});
@@ -545,7 +547,7 @@ async function attackPhase(w,lanes){
 async function aiTurn(){
   const g=S;S.busy=true;render();
   const e=S.e;
-  for(let k=0;k<(MODE==='energia'?HAND_SIZE:PLAYS_PER_TURN);k++){
+  for(let k=0;k<(RULES.energia?HAND_SIZE:PLAYS_PER_TURN);k++){
     await sleep(700);if(S!==g)return;
     const free=[0,1,2].filter(i=>e.field[i].length<STACK_MAX);
     if(!e.hand.some(c=>canAfford('e',c))||!free.length)break;
@@ -578,17 +580,17 @@ async function coinFlip(first){
 
 function nuevo(){
   if(NET){if(NET.host)netStart();else netSend({t:'rematch'});return}
-  begin(Math.random()<.5?'p':'e',$('#mode').value);
+  begin(Math.random()<.5?'p':'e',pickedRules());
 }
-function begin(first,mode){
-  MODE=mode;
+function begin(first,rules){
+  RULES={...rules};
   endDrag(false);
   RIVAL=NET?'Rival':'Luria';
   $('#ename').textContent=NET?'RIVAL · EN LÍNEA':'RIVAL · LURIA';$('#coinb').textContent=RIVAL.toUpperCase();
   S={p:newSide(),e:newSide(),turn:null,turnNo:0,busy:true,played:0,moved:0,hover:null,picks:[],sel:false};
   drawHand('p');if(!NET)drawHand('e');
   $('#end').style.display='none';$('#log').innerHTML='';
-  render();log('Modo: <b>'+MODES[MODE].split(':')[0]+'</b>.');coinFlip(first);
+  render();log('Reglas: <b>'+rulesName()+'</b>.');coinFlip(first);
 }
 
 // ---------- en línea (humano vs humano por sala, relevo por un broker MQTT público) ----------
@@ -598,13 +600,13 @@ function begin(first,mode){
 const BROKER='wss://broker.hivemq.com:8884/mqtt', ROOM='duelo-apilado/';
 let LINK=null; // {client,topic,me,host,code}
 function netSend(m){if(NET)LINK.client.publish(LINK.topic,JSON.stringify({...m,id:LINK.me,info:`Mano ${S.p.hand.length} · Mazo ${S.p.deck.length} · Descarte ${S.p.discard.length}`}),{qos:1})}
-function netStart(){const f=Math.random()<.5?'p':'e';begin(f,$('#mode').value);netSend({t:'start',first:f==='p'?'e':'p',mode:MODE})}
+function netStart(){const f=Math.random()<.5?'p':'e';begin(f,pickedRules());netSend({t:'start',first:f==='p'?'e':'p',rules:RULES})}
 // Los mensajes del rival se aplican en orden y sólo cuando no hay una animación en curso.
 function pump(){
   while(NET&&NET.inbox.length&&(!S||!S.busy||NET.inbox[0].t==='start'||NET.inbox[0].t==='rematch')){
     const m=NET.inbox.shift();
     NET.info=m.info||NET.info;
-    if(m.t==='start'){begin(m.first,m.mode);netSend({t:'info'})}
+    if(m.t==='start'){begin(m.first,m.rules||{});netSend({t:'info'})}
     else if(m.t==='rematch'){if(NET.host)netStart()}
     else if(m.t==='play'){S.e.hand.push({...m.card,uid:++uid});play('e',S.e.hand.length-1,m.lane)}
     else if(m.t==='move')move('e',m.from,m.k,m.to);
@@ -647,7 +649,7 @@ function netClose(){if(!LINK)return;if(NET)netSend({t:'bye'});const l=LINK;LINK=
 function netLost(){netClose();if(S)S.busy=true;$('#endmsg').textContent='Rival desconectado';$('#end').style.display='grid'}
 addEventListener('pagehide',()=>{if(NET)LINK.client.publish(LINK.topic,JSON.stringify({t:'bye',id:LINK.me}),{qos:0})});
 $('#mk').onclick=()=>netOpen(null);
-$('#mode').onchange=()=>$('#modedesc').textContent=MODES[$('#mode').value];$('#mode').onchange();
+$('#rules').onchange=()=>{const r=pickedRules();$('#modedesc').innerHTML=Object.keys(RULE_INFO).filter(k=>r[k]).map(k=>RULE_INFO[k]).join('<br>')||CLASSIC_INFO};$('#rules').onchange();
 $('#join').onclick=()=>{const c=$('#code').value.trim();if(c)netOpen(c);else netMsg('Escribe el código de la sala.')};
 $('#netmsg').onclick=e=>{
   const b=e.target.closest('b');if(!b)return;
