@@ -107,7 +107,7 @@ body{margin:0;height:100vh;background:radial-gradient(ellipse at 50% 30%,#3a2440
 .ov h2{font:700 40px Oswald,Impact;margin:20px 0 10px}
 #net input{background:#1a0f1d;border:1px solid #6b4b5e;color:var(--txt);padding:7px 10px;font:600 16px Oswald,Impact;width:110px;text-align:center;text-transform:uppercase;letter-spacing:3px}
 #net p{min-height:22px;font-size:15px}
-#net b{color:var(--gold);font-size:22px;letter-spacing:3px}
+#net b{color:var(--gold);font-size:22px;letter-spacing:3px;cursor:pointer;border-bottom:1px dashed}
 .coinwrap{perspective:600px;display:inline-block}
 .coin{width:150px;height:150px;position:relative;transform-style:preserve-3d}
 .coin div{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;font:700 30px Oswald,Impact;backface-visibility:hidden;border:6px solid #b8893c;box-shadow:inset 0 0 20px #0006}
@@ -168,7 +168,7 @@ body{margin:0;height:100vh;background:radial-gradient(ellipse at 50% 30%,#3a2440
 </div></div>
 <div class="ov" id="end"><div><h2 id="endmsg"></h2><button class="btn" onclick="nuevo()">Nuevo duelo</button></div></div>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 // Dos tipos de carta:
 //  - unidad: valor de ataque (extremo rojo) y de defensa (extremo azul); se coloca girada a uno u otro.
@@ -558,11 +558,13 @@ function begin(first){
   render();coinFlip(first);
 }
 
-// ---------- en línea (humano vs humano por sala, P2P con PeerJS) ----------
+// ---------- en línea (humano vs humano por sala, relevo por un broker MQTT público) ----------
 // Cada PC es dueña de su mazo y su mano; se mandan las acciones (jugar con la carta entera, mover, atacar con qué carriles)
 // y cada PC repite el combate, que es determinista. 'e' es siempre el rival visto desde esta PC.
-const ROOM='duelo-apilado-';
-function netSend(m){if(NET?.conn.open)NET.conn.send({...m,info:`Mano ${S.p.hand.length} · Mazo ${S.p.deck.length} · Descarte ${S.p.discard.length}`})}
+// ponytail: broker público sin auth (cualquiera con el código puede leer la sala); broker propio si deja de ser un prototipo.
+const BROKER='wss://broker.hivemq.com:8884/mqtt', ROOM='duelo-apilado/';
+let LINK=null; // {client,topic,me,host,code}
+function netSend(m){if(NET)LINK.client.publish(LINK.topic,JSON.stringify({...m,id:LINK.me,info:`Mano ${S.p.hand.length} · Mazo ${S.p.deck.length} · Descarte ${S.p.discard.length}`}),{qos:1})}
 function netStart(){const f=Math.random()<.5?'p':'e';begin(f);netSend({t:'start',first:f==='p'?'e':'p'})}
 // Los mensajes del rival se aplican en orden y sólo cuando no hay una animación en curso.
 function pump(){
@@ -579,31 +581,44 @@ function pump(){
 }
 const netMsg=h=>$('#netmsg').innerHTML=h;
 function netOpen(code){
-  if(typeof Peer==='undefined')return netMsg('No cargó PeerJS: hace falta internet.');
-  if(NET)return netMsg('Ya estás en una sala.');
+  if(typeof mqtt==='undefined')return netMsg('No cargó la librería de red: hace falta internet.');
+  if(LINK)return netMsg('Ya estás en una sala.');
   const host=!code;code=(code||Math.random().toString(36).slice(2,7)).toUpperCase();
-  const peer=new Peer(host?ROOM+code:undefined);
+  const me=Math.random().toString(36).slice(2,10), topic=ROOM+code;
+  const client=mqtt.connect(BROKER,{will:{topic,payload:JSON.stringify({t:'bye',id:me}),qos:1}});
+  LINK={client,topic,me,host,code};
   netMsg('Conectando…');
-  peer.on('open',()=>{if(host)netMsg(`Sala <b>${code}</b><br>Pásale el código a tu rival y espera.`);else wire(peer.connect(ROOM+code,{reliable:true}),peer,false)});
-  peer.on('connection',c=>{if(!NET)wire(c,peer,true);else c.close()});
-  peer.on('error',e=>netMsg(e.type==='peer-unavailable'?'No existe esa sala.':e.type==='unavailable-id'?'Código ocupado, crea otra sala.':'Error de red: '+e.type));
-}
-function wire(conn,peer,host){
-  conn.on('open',()=>{
-    NET={host,peer,conn,inbox:[],info:''};
-    $('#net').style.display='none';
-    if(host)netStart();
+  client.on('connect',()=>client.subscribe(topic,{qos:1},()=>{
+    if(host)return netMsg(`Sala <b title="Clic para copiar">${code}</b><br>Clic en el código para copiarlo. Pásaselo a tu rival y espera.`);
+    netMsg('Buscando la sala…');
+    client.publish(topic,JSON.stringify({t:'hello',id:me}),{qos:1});
+    setTimeout(()=>{if(!NET&&LINK?.client===client){netClose();netMsg('Esa sala no responde. Revisa el código.')}},10000);
+  }));
+  client.on('error',e=>netMsg('Error de red: '+e.message));
+  client.on('message',(_,buf)=>{
+    let m;try{m=JSON.parse(buf)}catch{return}
+    if(m.id===me)return;
+    if(!NET){
+      // el anfitrión acepta al primero que saluda; el invitado se empareja con quien le manda 'start'
+      if(host?m.t!=='hello':m.t!=='start')return;
+      NET={host,rival:m.id,inbox:[],info:''};
+      $('#net').style.display='none';
+      if(host)return netStart();
+    }
+    if(m.id!==NET.rival)return;
+    if(m.t==='bye')return netLost();
+    NET.inbox.push(m);pump();
   });
-  conn.on('data',m=>{if(NET){NET.inbox.push(m);pump()}});
-  conn.on('close',()=>{
-    if(NET?.conn!==conn)return;
-    NET=null;peer.destroy();
-    if(S)S.busy=true;
-    $('#endmsg').textContent='Rival desconectado';$('#end').style.display='grid';
-  });
 }
+function netClose(){if(!LINK)return;if(NET)netSend({t:'bye'});const l=LINK;LINK=null;NET=null;l.client.end()}
+function netLost(){netClose();if(S)S.busy=true;$('#endmsg').textContent='Rival desconectado';$('#end').style.display='grid'}
+addEventListener('pagehide',()=>{if(NET)LINK.client.publish(LINK.topic,JSON.stringify({t:'bye',id:LINK.me}),{qos:0})});
 $('#mk').onclick=()=>netOpen(null);
 $('#join').onclick=()=>{const c=$('#code').value.trim();if(c)netOpen(c);else netMsg('Escribe el código de la sala.')};
+$('#netmsg').onclick=e=>{
+  const b=e.target.closest('b');if(!b)return;
+  navigator.clipboard.writeText(b.textContent).then(()=>{b.nextElementSibling.nextSibling.textContent=' ¡Código copiado! Pásaselo a tu rival y espera.'},()=>{});
+};
 
 // ---------- arrastrar (mano → carril, o mover 1 carta de carril) y girar ----------
 const dragCard=()=>drag.from==='hand'?S.p.hand[drag.i]:S.p.field[drag.lane][drag.k];
