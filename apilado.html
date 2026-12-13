@@ -320,7 +320,7 @@ function render(){
         +(w==='p'&&myTurn()&&S.turnNo>1?`<button class="pick ${S.picks.includes(i)?'on':''} ${laneAtk(stack)?'':'off'}" data-lane="${i}" data-tip="<b>Elegir carril</b><br>Sólo ${ATTACK_LANES} carriles atacan por turno. Clic para marcar o desmarcar este.">${S.picks.includes(i)?'⚔ ATACA':'⚔ atacar'}</button>`:'')
         +(pv?`<div class="preview">${pv.dmg?`Golpe de ⚔${pv.dmg} ${pv.aw==='p'?'tuyo':'rival'}: rompe <b>${pv.broken.length}</b>${pv.rest?` · <b>${pv.rest}</b> a ${pv.aw==='p'?RIVAL:'ti'}`:''}`:'Enfrente no hay golpe'}</div>`:'');
       el.classList.toggle('picked',w==='p'&&myTurn()&&S.picks.includes(i)&&laneAtk(stack)>0);
-      el.classList.toggle('target',w==='p'&&!!drag&&stack.length<STACK_MAX&&!(drag.from==='field'&&drag.lane===i));
+      el.classList.toggle('target',w==='p'&&!!drag&&canDrop(i));
     });
     $('#'+w+'hp').textContent=`${Math.max(0,s.hp)}/${s.max}`;
     $('#'+w+'hearts').innerHTML=Array.from({length:s.max},(_,k)=>`<i class="${k<s.hp?'on':''}">♥</i>`).join('');
@@ -337,7 +337,7 @@ function render(){
   $('#hint').innerHTML=!mine?'':
     (S.turnNo===1?'Primer turno: nadie ataca.<br>':'')+
     (canPlay()?`Arrastra cartas a un carril (te quedan ${PLAYS_PER_TURN-S.played}; máx. ${STACK_MAX}, van detrás).<br><b>Clic derecho</b> o <b>R</b> gira una unidad.<br>`:'Ya jugaste tus cartas.<br>')+
-    (canMove()?'Puedes <b>mover 1 carta</b> de tu campo a otro carril.<br>':'')+
+    (canMove()?'Puedes <b>mover 1 carta</b> de tu campo a un carril vacío.<br>':'')+
     (S.turnNo>1?`Atacan sólo <b>${ATTACK_LANES} carriles</b>: elígelos con el botón ⚔ de cada uno.<br>`:'')+
     'Pasa el mouse por un carril para ver qué rompe un golpe.';
   $('#shk').textContent='Sacudida: '+(SHAKE?'sí':'no');
@@ -625,12 +625,13 @@ const dragCard=()=>drag.from==='hand'?S.p.hand[drag.i]:S.p.field[drag.lane][drag
 function flip(c){if(c.kind==='unit')c.mode=c.mode==='atk'?'def':'atk'}
 function drawGhost(){drag.ghost.innerHTML=cardHTML(dragCard(),'p')}
 function moveGhost(x,y){drag.ghost.style.left=x-drag.dx+'px';drag.ghost.style.top=y-drag.dy+'px'}
+// Desde la mano: cualquier carril con hueco. Mover una carta del campo: sólo a un carril vacío.
+const canDrop=i=>drag.from==='field'?!S.p.field[i].length:S.p.field[i].length<STACK_MAX;
 function slotUnder(x,y){
   const el=document.elementFromPoint(x,y)?.closest('.slot');
   if(!el||el.id[0]!=='p')return null;
   const i=+el.id[1];
-  if(drag.from==='field'&&i===drag.lane)return null;
-  return S.p.field[i].length<STACK_MAX?i:null;
+  return canDrop(i)?i:null;
 }
 function startDrag(e,el,info){
   e.preventDefault();
