@@ -222,7 +222,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let S, uid=0, drag=null, NET=null, RIVAL='Luria', RULES={};
 // Reglas opcionales, combinables (el anfitrión las elige; sin sala valen para el duelo contra Luria). Ninguna = clásico.
 const RULE_INFO={
-  energia:'⚡ Energía: sin límite de cartas, cada una cuesta energía (más fuerte = más cara). Energía por turno: 2, +1 cada turno tuyo, hasta 3.',
+  energia:'⚡ Energía: sin límite de cartas, cada una cuesta energía (más fuerte = más cara). Energía: 3 cada turno.',
   solo:'👤 Sola: una carta sola en su carril tiene activos sus 2 lados: ataca con su ⚔ y aguanta con su 🛡 a la vez.',
   xp:'⭐ Experiencia: las cartas suben de nivel (cada 3 XP, máx. 3) y ganan +1 en el lado que tengan activo (⚔ o 🛡). XP: sacrificar una carta de la mano soltándola ENCIMA de una tuya (+2, gasta una jugada o 1 ⚡), romper cartas atacando (+1 por carta rota a cada atacante), aguantar un golpe en defensa sin morir (+1). Los niveles se conservan aunque la carta muera y vuelva al mazo.',
   pen:'🗡 Penetración: el escudo deja pasar lo que supere su vida (5 de defensa y recibe 6: pasa 1). Cada roja rota gasta 1 de daño (3 rojas seguidas piden 3).',
@@ -230,7 +230,7 @@ const RULE_INFO={
 const CLASSIC_INFO='Sin reglas marcadas = clásico: 2 cartas por turno; el escudo protege lo de detrás y, si no hay nada detrás, el daño que sobra pasa al jugador.';
 const pickedRules=()=>Object.fromEntries([...document.querySelectorAll('#rules input')].map(i=>[i.value,i.checked]));
 const rulesName=()=>Object.keys(RULE_INFO).filter(k=>RULES[k]).map(k=>RULE_INFO[k].split(':')[0]).join(' + ')||'Clásico';
-const ENERGY_START=2, ENERGY_MAX=3;
+const ENERGY_START=3, ENERGY_MAX=3;
 // Experiencia: perillas
 const XP_LV=3, LV_MAX=3, XP_SAC=2, XP_KILL=1, XP_BLOCK=1;
 const cost=c=>Math.max(1,c.base.atk+c.base.def-4); // suma 5 → 1, 6 → 2, 7 → 3
