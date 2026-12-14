@@ -171,7 +171,7 @@ body{margin:0;height:100vh;background:radial-gradient(ellipse at 50% 30%,#3a2440
 </div></div>
 <div class="ov" id="net"><div>
   <h2>EN LÍNEA · HUMANO VS HUMANO</h2>
-  <span id="rules">Reglas: <label><input type="checkbox" value="energia"> Energía</label> <label><input type="checkbox" value="pen"> Penetración</label> <label><input type="checkbox" value="xp"> Experiencia</label></span><br><br>
+  <span id="rules">Reglas: <label><input type="checkbox" value="energia"> Energía</label> <label><input type="checkbox" value="pen"> Penetración</label> <label><input type="checkbox" value="xp"> Experiencia</label> <label><input type="checkbox" value="solo"> Sola</label></span><br><br>
   <button class="btn" id="mk">Crear sala</button> o
   <input id="code" maxlength="5" placeholder="CÓDIGO"> <button class="btn" id="join">Unirse</button>
   <p id="netmsg"></p>
@@ -223,6 +223,7 @@ let S, uid=0, drag=null, NET=null, RIVAL='Luria', RULES={};
 // Reglas opcionales, combinables (el anfitrión las elige; sin sala valen para el duelo contra Luria). Ninguna = clásico.
 const RULE_INFO={
   energia:'⚡ Energía: sin límite de cartas, cada una cuesta energía (más fuerte = más cara). Energía por turno: 2, +1 cada turno tuyo, hasta 3.',
+  solo:'👤 Sola: una carta sola en su carril tiene activos sus 2 lados: ataca con su ⚔ y aguanta con su 🛡 a la vez.',
   xp:'⭐ Experiencia: las cartas suben de nivel (cada 3 XP, máx. 3) y ganan +1 en el lado que tengan activo (⚔ o 🛡). XP: sacrificar una carta de la mano soltándola ENCIMA de una tuya (+2, gasta una jugada o 1 ⚡), romper cartas atacando (+1 por carta rota a cada atacante), aguantar un golpe en defensa sin morir (+1). Los niveles se conservan aunque la carta muera y vuelva al mazo.',
   pen:'🗡 Penetración: el escudo deja pasar lo que supere su vida (5 de defensa y recibe 6: pasa 1). Cada roja rota gasta 1 de daño (3 rojas seguidas piden 3).',
 };
@@ -265,15 +266,16 @@ const countSkill=(stack,k)=>stack.filter(c=>c.skill===k).length;
 function log(t){const l=$('#log');l.insertAdjacentHTML('afterbegin',`<div>${t}</div>`);while(l.children.length>9)l.lastChild.remove()}
 function banner(t){const b=$('#banner');b.textContent=t;b.classList.remove('show');void b.offsetWidth;b.classList.add('show')}
 
-function rowHTML(c,end){
-  const on=c.mode===end;
+function rowHTML(c,end,both){
+  const on=both||c.mode===end;
   const v=end==='atk'
     ?`<span class="v" data-tip="<b>⚔ Ataque ${c.atk}</b><br>Girada a ataque suma al golpe del carril. Si recibe daño muere al instante y el daño sigue${RULES.pen?' (gasta 1 de daño)':' de largo'}.">⚔ ${c.atk}</span>`
     :`<span class="v" data-tip="<b>🛡 Defensa ${c.hp}/${c.def}</b><br>Girada a defensa no ataca: absorbe el daño con esta vida. ${RULES.pen?'Lo que supere su vida sigue de largo.':'Si muere protege lo de detrás; si no hay nada detrás, lo que sobra pasa al jugador.'}">🛡 ${c.hp}</span>`;
   return `<div class="row ${end} ${on?'on':'off'}">${v}</div>`;
 }
 // who = 'p' (mano y campo propio: extremo activo arriba) o 'e' (campo rival: extremo activo abajo)
-function cardHTML(c,who,onField){
+// both: la carta tiene sus 2 lados activos (regla Sola)
+function cardHTML(c,who,onField,both=false){
   if(c.kind==='skill'){
     const s=SK[c.skill];
     const row=`<div class="row skill"><span class="v">${s.i}</span><span class="sn">${s.n}</span></div>`;
@@ -283,20 +285,24 @@ function cardHTML(c,who,onField){
   const off=c.mode==='atk'?'def':'atk';
   const rows=who==='p'?[c.mode,off]:[off,c.mode];
   return `<div class="card ${onField&&c.sick&&isAtk(c)?'sick':''}"><div class="face">
-    ${rowHTML(c,rows[0])}
+    ${rowHTML(c,rows[0],both)}
     <div class="art ${rows[0]==='def'?'rot':''}" style="background:linear-gradient(160deg,${c.c[0]},${c.c[1]})"><span class="g">${c.g}</span><div class="name">${c.n}</div>${RULES.xp?`<div class="lvl" data-tip="Nivel ${c.lv}/${LV_MAX} · XP ${c.xp}/${XP_LV}">${c.lv>=LV_MAX?'★ MÁX':`Nv${c.lv} ${'●'.repeat(c.xp)}${'○'.repeat(XP_LV-c.xp)}`}</div>`:''}</div>
-    ${rowHTML(c,rows[1])}</div>${RULES.energia?`<span class="cost" data-tip="Cuesta ${cost(c)} de energía">${cost(c)}</span>`:''}</div>`;
+    ${rowHTML(c,rows[1],both)}</div>${RULES.energia?`<span class="cost" data-tip="Cuesta ${cost(c)} de energía">${cost(c)}</span>`:''}</div>`;
 }
 
 const myTurn=()=>S.turn==='p'&&!S.busy;
 const canPlay=()=>myTurn()&&!S.sel&&(RULES.energia?S.p.hand.some(c=>canAfford('p',c)):S.played<PLAYS_PER_TURN);
 const canMove=()=>myTurn()&&!S.sel&&S.moved<MOVES_PER_TURN&&S.p.field.some(st=>st.length)&&S.p.field.some(st=>!st.length);
-const strikers=stack=>stack.filter(c=>isAtk(c)&&!c.sick);
+// Regla Sola: la única carta de un carril cuenta como ataque Y defensa
+const alone=stack=>RULES.solo&&stack.length===1&&stack[0].kind==='unit';
+const atkOn=(c,stack)=>isAtk(c)||alone(stack);
+const defOn=(c,stack)=>isDef(c)||alone(stack);
+const strikers=stack=>stack.filter(c=>atkOn(c,stack)&&!c.sick);
 const sumAtk=cards=>cards.length?cards.reduce((s,c)=>s+c.atk,0):0;
 const laneAtk=stack=>{const st=strikers(stack);return st.length?sumAtk(st)+countSkill(stack,'filo'):0};
 // golpe que tendrá el carril en su próximo turno (las recién jugadas ya estarán listas)
-const potAtk=stack=>{const st=stack.filter(isAtk);return st.length?sumAtk(st)+countSkill(stack,'filo'):0};
-const laneDef=stack=>stack.filter(isDef).reduce((s,c)=>s+c.hp,0);
+const potAtk=stack=>{const st=stack.filter(c=>atkOn(c,stack));return st.length?sumAtk(st)+countSkill(stack,'filo'):0};
+const laneDef=stack=>stack.filter(c=>defOn(c,stack)).reduce((s,c)=>s+c.hp,0);
 // sólo ATTACK_LANES carriles atacan por turno; por defecto los que más pegan
 const autoPick=w=>S.turnNo>1?[0,1,2].filter(i=>laneAtk(S[w].field[i])>0).sort((a,b)=>laneAtk(S[w].field[b])-laneAtk(S[w].field[a])).slice(0,ATTACK_LANES):[];
 const pickedLanes=()=>S.picks.filter(i=>laneAtk(S.p.field[i])>0);
@@ -309,10 +315,10 @@ function simHit(stack,dmg){
   for(let k=0;k<stack.length;k++){
     const c=stack[k];
     if(dmg<=0)break;
-    if(isAtk(c)){broken.push(c);if(pen)dmg--;continue}           // roja: muere; en Penetración gasta 1
-    if(isDef(c)&&dmg<c.hp)return {broken,rest:0,hurt:c,hurtTo:c.hp-dmg};
+    if(!defOn(c,stack)&&isAtk(c)){broken.push(c);if(pen)dmg--;continue}           // roja: muere; en Penetración gasta 1
+    if(defOn(c,stack)&&dmg<c.hp)return {broken,rest:0,hurt:c,hurtTo:c.hp-dmg};
     broken.push(c);
-    if(!isDef(c))return {broken,rest:0};                          // habilidad: frena todo
+    if(!defOn(c,stack))return {broken,rest:0};                          // habilidad: frena todo
     dmg-=c.hp;                                                    // escudo roto: gasta su vida
     if(pen)continue;                                              // Penetración: el resto sigue
     return {broken,rest:k===stack.length-1?dmg:0};                // Clásico: protege lo de detrás; si no hay nada, pasa al jugador
@@ -345,7 +351,7 @@ function render(){
       el.innerHTML=(stack.length?stack.map((c,k)=>{
           const doom=pv&&pv.broken.includes(c)?'doom':pv&&pv.hurt===c?'hurt':'';
           const dr=drag&&drag.from==='field'&&w==='p'&&drag.lane===i&&drag.k===k?'dragging':'';
-          return `<div class="st ${doom} ${dr}" data-uid="${c.uid}" data-k="${k}" data-skill="${c.skill||''}" ${doom==='hurt'?`data-hurt="🛡${pv.hurtTo}"`:''} style="${side}:${k*STRIP}px;z-index:${k+1}">${cardHTML(c,w,true)}</div>`;
+          return `<div class="st ${doom} ${dr}" data-uid="${c.uid}" data-k="${k}" data-skill="${c.skill||''}" ${doom==='hurt'?`data-hurt="🛡${pv.hurtTo}"`:''} style="${side}:${k*STRIP}px;z-index:${k+1}">${cardHTML(c,w,true,alone(stack))}</div>`;
         }).join('')
         :'<div class="empty">✦</div>')
         +(stack.length?`<div class="total" data-tip="<b>Carril</b><br>⚔ golpe: ataque de las cartas en ataque listas (+ Filo).<br>🛡 defensa: vida sumada de las cartas en defensa.">⚔${laneAtk(stack)} · 🛡${laneDef(stack)}${sp?` · 🌵${sp}`:''}</div>`:'')
