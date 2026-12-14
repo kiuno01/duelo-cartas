@@ -81,6 +81,8 @@ body{margin:0;height:100vh;background:radial-gradient(ellipse at 50% 30%,#3a2440
 .hcard{margin:0 -6px;transform:rotate(var(--r));transform-origin:50% 120%;transition:transform .15s;cursor:grab}
 .hcard:hover{transform:rotate(0) translateY(-26px) scale(1.08);z-index:2}
 .hcard.dragging{opacity:.25}
+.lvl{position:absolute;left:5px;top:3px;font:700 12px Oswald,Impact;color:#ffe08a;text-shadow:0 1px 2px #000,0 0 4px #000;letter-spacing:.03em;cursor:help}
+.st.sact .card{outline:3px solid #ffd84a;outline-offset:-3px;filter:brightness(1.25)}
 .ghost{position:fixed;pointer-events:none;z-index:70;transform:scale(1.08);filter:drop-shadow(0 10px 18px #000c)}
 #pdeck{position:fixed;left:calc(50% - 520px);bottom:30px;font-size:12px;color:#c9a9b8}
 
@@ -169,7 +171,7 @@ body{margin:0;height:100vh;background:radial-gradient(ellipse at 50% 30%,#3a2440
 </div></div>
 <div class="ov" id="net"><div>
   <h2>EN LÍNEA · HUMANO VS HUMANO</h2>
-  <span id="rules">Reglas: <label><input type="checkbox" value="energia"> Energía</label> <label><input type="checkbox" value="pen"> Penetración</label></span><br><br>
+  <span id="rules">Reglas: <label><input type="checkbox" value="energia"> Energía</label> <label><input type="checkbox" value="pen"> Penetración</label> <label><input type="checkbox" value="xp"> Experiencia</label></span><br><br>
   <button class="btn" id="mk">Crear sala</button> o
   <input id="code" maxlength="5" placeholder="CÓDIGO"> <button class="btn" id="join">Unirse</button>
   <p id="netmsg"></p>
@@ -220,19 +222,22 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let S, uid=0, drag=null, NET=null, RIVAL='Luria', RULES={};
 // Reglas opcionales, combinables (el anfitrión las elige; sin sala valen para el duelo contra Luria). Ninguna = clásico.
 const RULE_INFO={
-  energia:'⚡ Energía: sin límite de cartas, cada una cuesta energía (más fuerte = más cara). Energía por turno: 2, +1 cada turno tuyo, hasta 5.',
+  energia:'⚡ Energía: sin límite de cartas, cada una cuesta energía (más fuerte = más cara). Energía por turno: 2, +1 cada turno tuyo, hasta 3.',
+  xp:'⭐ Experiencia: las cartas suben de nivel (cada 3 XP, máx. 3) y ganan +1 en el lado que tengan activo (⚔ o 🛡). XP: sacrificar una carta de la mano soltándola ENCIMA de una tuya (+2, gasta una jugada o 1 ⚡), romper cartas atacando (+1 por carta rota a cada atacante), aguantar un golpe en defensa sin morir (+1). Los niveles se conservan aunque la carta muera y vuelva al mazo.',
   pen:'🗡 Penetración: el escudo deja pasar lo que supere su vida (5 de defensa y recibe 6: pasa 1). Cada roja rota gasta 1 de daño (3 rojas seguidas piden 3).',
 };
 const CLASSIC_INFO='Sin reglas marcadas = clásico: 2 cartas por turno; el escudo protege lo de detrás y, si no hay nada detrás, el daño que sobra pasa al jugador.';
 const pickedRules=()=>Object.fromEntries([...document.querySelectorAll('#rules input')].map(i=>[i.value,i.checked]));
 const rulesName=()=>Object.keys(RULE_INFO).filter(k=>RULES[k]).map(k=>RULE_INFO[k].split(':')[0]).join(' + ')||'Clásico';
-const ENERGY_START=2, ENERGY_MAX=5;
+const ENERGY_START=2, ENERGY_MAX=3;
+// Experiencia: perillas
+const XP_LV=3, LV_MAX=3, XP_SAC=2, XP_KILL=1, XP_BLOCK=1;
 const cost=c=>Math.max(1,c.base.atk+c.base.def-4); // suma 5 → 1, 6 → 2, 7 → 3
 const canAfford=(w,c)=>!RULES.energia||cost(c)<=S[w].en;
 
-const makeUnit=p=>({...p,base:p,kind:'unit',uid:++uid,hp:p.def,mode:'atk',sick:true});
+const makeUnit=p=>({...p,base:p,kind:'unit',uid:++uid,hp:p.def,mode:'atk',sick:true,xp:0,lv:0,up:{atk:0,def:0}});
 // al volver al mazo la carta recupera sus valores de fábrica
-const resetCard=c=>{if(c.kind==='unit')Object.assign(c,{atk:c.base.atk,def:c.base.def,hp:c.base.def,mode:'atk',sick:true})};
+const resetCard=c=>{if(c.kind==='unit')Object.assign(c,{atk:c.base.atk+c.up.atk,def:c.base.def+c.up.def,hp:c.base.def+c.up.def,mode:'atk',sick:true})};
 const makeSkill=k=>({kind:'skill',skill:k,n:SK[k].n,uid:++uid});
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
 const newDeck=()=>shuffle([...UNITS,...UNITS].map(makeUnit).concat(SKILL_CARDS?Object.keys(SK).flatMap(k=>[makeSkill(k),makeSkill(k)]):[]));
@@ -279,7 +284,7 @@ function cardHTML(c,who,onField){
   const rows=who==='p'?[c.mode,off]:[off,c.mode];
   return `<div class="card ${onField&&c.sick&&isAtk(c)?'sick':''}"><div class="face">
     ${rowHTML(c,rows[0])}
-    <div class="art ${rows[0]==='def'?'rot':''}" style="background:linear-gradient(160deg,${c.c[0]},${c.c[1]})"><span class="g">${c.g}</span><div class="name">${c.n}</div></div>
+    <div class="art ${rows[0]==='def'?'rot':''}" style="background:linear-gradient(160deg,${c.c[0]},${c.c[1]})"><span class="g">${c.g}</span><div class="name">${c.n}</div>${RULES.xp?`<div class="lvl" data-tip="Nivel ${c.lv}/${LV_MAX} · XP ${c.xp}/${XP_LV}">${c.lv>=LV_MAX?'★ MÁX':`Nv${c.lv} ${'●'.repeat(c.xp)}${'○'.repeat(XP_LV-c.xp)}`}</div>`:''}</div>
     ${rowHTML(c,rows[1])}</div>${RULES.energia?`<span class="cost" data-tip="Cuesta ${cost(c)} de energía">${cost(c)}</span>`:''}</div>`;
 }
 
@@ -370,6 +375,7 @@ function render(){
     ?`Elige hasta <b>${ATTACK_LANES} carriles</b> para atacar: clic en tus carriles marcados.<br>Luego <b>¡ATACAR!</b> (o <b>Volver</b>).`
     :(S.turnNo===1?'Primer turno: nadie ataca.<br>':'')+
     (canPlay()?`Arrastra cartas a un carril (máx. ${STACK_MAX}, van detrás).<br><b>Clic derecho</b> o <b>R</b> gira una unidad.<br>`:'')+
+    (canSac()?`Suelta una carta <b>encima</b> de una tuya para sacrificarla (+${XP_SAC} XP).<br>`:'')+
     (canMove()?'Puedes <b>mover 1 carta</b> de tu campo a un carril vacío.<br>':'')+
     (canAttack()?'Al <b>FINALIZAR</b> eliges los carriles que atacan.<br>':'')+
     'Pasa el mouse por un carril para ver qué rompe un golpe.';
@@ -464,6 +470,29 @@ function landFx(w,i){
 function flipFx(el){el?.animate([{transform:'rotate(180deg) scale(.85)'},{transform:'none'}],{duration:300,easing:'cubic-bezier(.3,1.5,.6,1)'})}
 
 // ---------- acciones ----------
+// Suma XP; al llenar XP_LV sube de nivel y gana +1 en su lado activo (queda en c.up, sobrevive al rearmado del mazo).
+function gainXp(c,n){
+  if(!RULES.xp||!n||c.kind!=='unit'||c.lv>=LV_MAX)return false;
+  let up=false;c.xp+=n;
+  while(c.xp>=XP_LV&&c.lv<LV_MAX){
+    c.xp-=XP_LV;c.lv++;up=true;
+    if(c.mode==='atk'){c.atk++;c.up.atk++}else{c.def++;c.hp++;c.up.def++}
+  }
+  if(c.lv>=LV_MAX)c.xp=0;
+  return up;
+}
+function lvFx(w,i,cards){cards.forEach(c=>{pulseCards(w,i,[c]);floatAt(stEl(w,i,c),'¡NIVEL '+c.lv+'!','gold')})}
+const canSac=()=>RULES.xp&&myTurn()&&!S.sel&&(RULES.energia?S.p.en>=1:S.played<PLAYS_PER_TURN);
+function sacrifice(w,hi,lane,k){
+  const s=S[w],c=s.hand.splice(hi,1)[0],t=s.field[lane][k];
+  s.discard.push(c);
+  if(RULES.energia)s.en-=1;else S.played++;
+  log(`${w==='p'?'Sacrificas':nameOf(w)+' sacrifica'} <b>${c.n}</b>: +${XP_SAC} XP a <b>${t.n}</b>.`);
+  const up=gainXp(t,XP_SAC);
+  render();
+  const el=stEl(w,lane,t);floatAt(el,'+'+XP_SAC+' XP','gold');pulseCards(w,lane,[t]);
+  if(up)setTimeout(()=>lvFx(w,lane,[t]),350);
+}
 function play(w,hi,lane){
   const s=S[w],c=s.hand.splice(hi,1)[0],stack=s.field[lane];
   if(c.kind==='unit')c.sick=true;
@@ -520,8 +549,11 @@ async function attackPhase(w,lanes){
     const sa=res.broken.length?countSkill(mine,'sed'):0, bo=res.broken.length?countSkill(mine,'botin'):0;
     const gainA=sa?mine.filter(isAtk):[], gainD=bo?mine.filter(isDef):[];
     gainA.forEach(c=>c.atk+=sa);gainD.forEach(c=>{c.def+=bo;c.hp+=bo});
+    const lvW=res.broken.length?strikers(mine).filter(c=>gainXp(c,XP_KILL*res.broken.length)):[];
+    const lvF=res.hurt&&gainXp(res.hurt,XP_BLOCK)?[res.hurt]:[];
     log(`${LANES[i]}: golpe de ${total}${res.rest?`, ${res.rest} a ${nameOf(fw)}`:''}.`);
     render();
+    if(lvW.length||lvF.length)setTimeout(()=>{lvFx(w,i,lvW);lvFx(fw,i,lvF)},300);
     burst(cp.x,cp.y,10+total*2,'#fff2b0',50+total*6);
     hitFx(fw,i,res,snap,total);
     if(res.rest)heroHit(fw,res.rest);
@@ -608,6 +640,7 @@ function pump(){
     NET.info=m.info||NET.info;
     if(m.t==='start'){begin(m.first,m.rules||{});netSend({t:'info'})}
     else if(m.t==='rematch'){if(NET.host)netStart()}
+    else if(m.t==='sac'){S.e.hand.push({...m.card,uid:++uid});sacrifice('e',S.e.hand.length-1,m.lane,m.k)}
     else if(m.t==='play'){S.e.hand.push({...m.card,uid:++uid});play('e',S.e.hand.length-1,m.lane)}
     else if(m.t==='move')move('e',m.from,m.k,m.to);
     else if(m.t==='attack')attackPhase('e',m.lanes);
@@ -676,9 +709,20 @@ function startDrag(e,el,info){
   drag.ghost.className='ghost';document.body.appendChild(drag.ghost);
   drawGhost();moveGhost(e.clientX,e.clientY);$('#tip').style.display='none';render();
 }
+// Con Experiencia: soltar una carta de la mano ENCIMA de una carta tuya (no al máximo) la sacrifica a su favor.
+function sacUnder(x,y){
+  if(drag?.from!=='hand'||!canSac())return null;
+  const st=document.elementFromPoint(x,y)?.closest('.st'), slot=st?.closest('.slot');
+  if(!st||slot.id[0]!=='p')return null;
+  const lane=+slot.id[1],k=+st.dataset.k;
+  return S.p.field[lane][k].lv<LV_MAX?{lane,k}:null;
+}
 function endDrag(drop,x,y){
   if(!drag)return;
-  const lane=drop?slotUnder(x,y):null, d=drag;
+  const sac=drop?sacUnder(x,y):null;
+  if(sac){const d=drag,c=S.p.hand[d.i];drag.ghost.remove();drag=null;document.querySelectorAll('.slot.over').forEach(s=>s.classList.remove('over'));sacrifice('p',d.i,sac.lane,sac.k);netSend({t:'sac',card:c,lane:sac.lane,k:sac.k});return}
+  const okHand=drag.from==='hand'&&canPlay()&&canAfford('p',S.p.hand[drag.i]);
+  const lane=drop&&(drag.from==='field'||okHand)?slotUnder(x,y):null, d=drag;
   drag.ghost.remove();drag=null;
   document.querySelectorAll('.slot.over').forEach(s=>s.classList.remove('over'));
   if(lane==null){render();return}
@@ -692,7 +736,7 @@ function flipNow(){
 }
 $('#hand').addEventListener('pointerdown',e=>{
   const h=e.target.closest('.hcard');
-  if(h&&e.button===0&&canPlay()&&canAfford('p',S.p.hand[+h.dataset.i]))startDrag(e,h,{from:'hand',i:+h.dataset.i});
+  if(h&&e.button===0&&(canPlay()&&canAfford('p',S.p.hand[+h.dataset.i])||canSac()))startDrag(e,h,{from:'hand',i:+h.dataset.i});
 });
 $('.board').addEventListener('pointerdown',e=>{
   const st=e.target.closest('.st'),slot=st?.closest('.slot');
@@ -702,7 +746,10 @@ $('.board').addEventListener('pointerdown',e=>{
 addEventListener('pointermove',e=>{
   if(!drag)return;
   moveGhost(e.clientX,e.clientY);
-  const lane=slotUnder(e.clientX,e.clientY);
+  const sac=sacUnder(e.clientX,e.clientY);
+  document.querySelectorAll('.st.sact').forEach(s=>s.classList.remove('sact'));
+  if(sac)slotEl('p',sac.lane).querySelector(`.st[data-k="${sac.k}"]`)?.classList.add('sact');
+  const lane=sac||drag.from==='hand'&&!(canPlay()&&canAfford('p',S.p.hand[drag.i]))?null:slotUnder(e.clientX,e.clientY);
   [0,1,2].forEach(i=>slotEl('p',i).classList.toggle('over',i===lane));
 });
 addEventListener('pointerup',e=>endDrag(true,e.clientX,e.clientY));
